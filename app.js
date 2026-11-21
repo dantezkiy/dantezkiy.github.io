@@ -205,33 +205,18 @@
     if (!container) return;
 
     const toast = document.createElement("div");
-    const bgClass = type === "success" 
-      ? "bg-[#161616] border-emerald-500/50 text-emerald-300 shadow-emerald-950/30"
-      : type === "error"
-      ? "bg-[#161616] border-rose-500/50 text-rose-300 shadow-rose-950/30"
-      : type === "warning"
-      ? "bg-[#161616] border-amber-500/50 text-amber-300 shadow-amber-950/30"
-      : "bg-[#161616] border-[#850000]/60 text-white shadow-red-950/30";
-
-    toast.className = `pointer-events-auto px-4 py-3 rounded-xl border text-xs font-semibold shadow-2xl flex items-center space-x-2.5 transition-all duration-300 transform translate-y-2 opacity-0 ${bgClass}`;
-    
-    const iconName = type === "success" ? "check-circle-2" : (type === "error" || type === "warning") ? "alert-circle" : "info";
+    toast.className = `toast ${type || ''}`;
     toast.innerHTML = `
-      <i data-lucide="${iconName}" class="w-4 h-4 flex-shrink-0" aria-hidden="true"></i>
-      <span>${escapeHtml(message)}</span>
+      <span class="toast-dot"></span>
+      <span class="truncate">${escapeHtml(message)}</span>
     `;
 
     container.appendChild(toast);
-    initIcons();
-
-    requestAnimationFrame(() => {
-      toast.classList.remove("translate-y-2", "opacity-0");
-    });
 
     setTimeout(() => {
-      toast.classList.add("opacity-0", "translate-y-2");
-      setTimeout(() => toast.remove(), 300);
-    }, 3500);
+      toast.classList.add("hiding");
+      setTimeout(() => toast.remove(), 250);
+    }, 3800);
   }
 
   function customAlert({ title = "Уведомление", message = "", type = "info", confirmText = "Понятно" }) {
@@ -614,7 +599,7 @@
         const buffer = new TextEncoder().encode(str);
         const hashBuffer = await crypto.subtle.digest("SHA-256", buffer);
         const hashArray = Array.from(new Uint8Array(hashBuffer));
-        return hashArray.map(b => b.toString(16).padStart(2, "0")).join("");
+        return hashArray.map(b => ("0" + b.toString(16)).slice(-2)).join("");
       }
     } catch (e) {
       console.warn("crypto.subtle fallback to sha256Sync:", e);
@@ -833,8 +818,8 @@
       }
       const container = document.getElementById("pinInputsContainer");
       if (container) {
-        container.classList.add("animate-pulse");
-        setTimeout(() => container.classList.remove("animate-pulse"), 600);
+        container.classList.add("border-red-500");
+        setTimeout(() => container.classList.remove("border-red-500"), 600);
       }
       const emptyIdx = inputs.findIndex(v => !v);
       if (emptyIdx >= 0) {
@@ -854,7 +839,7 @@
     const originalBtnHtml = submitBtn ? submitBtn.innerHTML : "";
     if (submitBtn) {
       submitBtn.disabled = true;
-      submitBtn.innerHTML = `<span class="animate-spin text-white mr-2" aria-hidden="true">⏳</span><span>Проверка доступа...</span>`;
+      submitBtn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white mr-2 inline"></i><span>Проверка доступа...</span>`;
     }
 
     try {
@@ -871,8 +856,8 @@
         }
         const container = document.getElementById("pinInputsContainer");
         if (container) {
-          container.classList.add("animate-pulse");
-          setTimeout(() => container.classList.remove("animate-pulse"), 600);
+          container.classList.add("border-red-500");
+          setTimeout(() => container.classList.remove("border-red-500"), 600);
         }
         clearPinInputs();
         document.getElementById("pin0")?.focus();
@@ -988,28 +973,20 @@
     if (!container) return;
 
     const totalFiles = filesDb.length;
+    const isAllSelected = currentSubjectId === 'ALL';
 
     let html = `
-      <!-- ALL SUBJECTS BUTTON -->
       <div 
         role="button"
         tabindex="0"
-        aria-current="${currentSubjectId === 'ALL' ? 'true' : 'false'}"
+        aria-current="${isAllSelected ? 'true' : 'false'}"
         onclick="selectSubject('ALL')"
         onkeydown="if(event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectSubject('ALL'); }"
-        class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold cursor-pointer select-none transition-all active:scale-[0.99] ${
-          currentSubjectId === 'ALL'
-            ? 'bg-[#181111] text-white border-l-[3px] border-[#ef4444] shadow-sm'
-            : 'text-[#cccccc] hover:text-white hover:bg-[#161616]'
-        }"
+        class="nav-item ${isAllSelected ? 'active' : ''}"
       >
-        <div class="flex items-center space-x-2.5 min-w-0 flex-1 truncate pointer-events-none">
-          <i data-lucide="layers" class="w-4 h-4 flex-shrink-0 ${currentSubjectId === 'ALL' ? 'text-[#ef4444]' : 'text-[#a3a3a3]'}" aria-hidden="true"></i>
-          <span class="truncate">Все предметы</span>
-        </div>
-        <span class="px-2 py-0.5 rounded text-[11px] font-mono pointer-events-none ml-2 ${
-          currentSubjectId === 'ALL' ? 'bg-[#850000]/40 text-[#f87171] border border-[#850000]/50' : 'bg-[#141414] text-[#a3a3a3] border border-[#222222]'
-        }">${totalFiles}</span>
+        <i data-lucide="layout-dashboard" class="icon"></i>
+        <span class="truncate">Все предметы</span>
+        <span class="nav-count">${totalFiles}</span>
       </div>
     `;
 
@@ -1029,59 +1006,46 @@
             aria-current="${isSelected && !currentSubfolderId ? 'true' : 'false'}"
             onclick="selectSubject('${safeFolderId}')"
             onkeydown="if(event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectSubject('${safeFolderId}'); }"
-            class="group w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs cursor-pointer select-none transition-all active:scale-[0.99] ${
-              isSelected && !currentSubfolderId
-                ? 'bg-[#181111] text-white font-bold border-l-[3px] border-[#ef4444] shadow-sm'
-                : isSelected
-                  ? 'bg-[#151212] text-white font-medium'
-                  : 'text-[#cccccc] hover:text-white hover:bg-[#161616]'
-            }"
+            class="nav-item ${isSelected && !currentSubfolderId ? 'active' : ''}"
           >
-            <div class="flex items-center space-x-2.5 min-w-0 flex-1 truncate pointer-events-none">
-              <i data-lucide="${isSelected ? 'folder-open' : 'folder'}" class="w-4 h-4 flex-shrink-0 ${isSelected ? 'text-[#ef4444]' : 'text-amber-500/80'}" aria-hidden="true"></i>
-              <span class="truncate font-medium">${escapeHtml(folder.name)}</span>
-            </div>
+            <i data-lucide="${isSelected ? 'folder-open' : 'folder'}" class="icon" style="color: ${isSelected ? 'var(--accent)' : '#f5a623'}"></i>
+            <span class="truncate font-medium">${escapeHtml(folder.name)}</span>
+            <span class="nav-count">${count}</span>
 
-            <div class="flex items-center space-x-1.5 flex-shrink-0 ml-2" onclick="event.stopPropagation()">
-              <span class="px-2 py-0.5 rounded text-[11px] font-mono text-[#a3a3a3] bg-[#141414] border border-[#222222]">${count}</span>
-              
-              <!-- Actions on hover / tap -->
-              <div class="flex items-center opacity-70 group-hover:opacity-100 transition-opacity space-x-0.5">
-                <button 
-                  type="button"
-                  onclick="event.stopPropagation(); openCreateSubfolderModal('${safeFolderId}')"
-                  title="Создать подпапку"
-                  aria-label="Создать подпапку в ${escapeHtml(folder.name)}"
-                  class="w-7 h-7 flex items-center justify-center text-[#a3a3a3] hover:text-amber-400 hover:bg-amber-500/15 rounded-lg transition-all"
-                >
-                  <i data-lucide="folder-plus" class="w-3.5 h-3.5" aria-hidden="true"></i>
-                </button>
-                <button 
-                  type="button"
-                  onclick="event.stopPropagation(); openRenameSubjectModal('${safeFolderId}')"
-                  title="Переименовать предмет"
-                  aria-label="Переименовать предмет ${escapeHtml(folder.name)}"
-                  class="w-7 h-7 flex items-center justify-center text-[#a3a3a3] hover:text-[#f87171] hover:bg-[#850000]/15 rounded-lg transition-all"
-                >
-                  <i data-lucide="edit-2" class="w-3.5 h-3.5" aria-hidden="true"></i>
-                </button>
-                <button 
-                  type="button"
-                  onclick="event.stopPropagation(); deleteSubject('${safeFolderId}')"
-                  title="Удалить предмет"
-                  aria-label="Удалить предмет ${escapeHtml(folder.name)}"
-                  class="w-7 h-7 flex items-center justify-center text-[#a3a3a3] hover:text-rose-400 hover:bg-rose-500/15 rounded-lg transition-all"
-                >
-                  <i data-lucide="trash-2" class="w-3.5 h-3.5" aria-hidden="true"></i>
-                </button>
-              </div>
+            <div class="nav-actions" onclick="event.stopPropagation()">
+              <button 
+                type="button"
+                onclick="event.stopPropagation(); openCreateSubfolderModal('${safeFolderId}')"
+                title="Создать подпапку"
+                aria-label="Создать подпапку в ${escapeHtml(folder.name)}"
+                class="nav-action-btn"
+              >
+                <i data-lucide="folder-plus" style="width:12px;height:12px"></i>
+              </button>
+              <button 
+                type="button"
+                onclick="event.stopPropagation(); openRenameSubjectModal('${safeFolderId}')"
+                title="Переименовать предмет"
+                aria-label="Переименовать предмет ${escapeHtml(folder.name)}"
+                class="nav-action-btn"
+              >
+                <i data-lucide="pencil" style="width:12px;height:12px"></i>
+              </button>
+              <button 
+                type="button"
+                onclick="event.stopPropagation(); deleteSubject('${safeFolderId}')"
+                title="Удалить предмет"
+                aria-label="Удалить предмет ${escapeHtml(folder.name)}"
+                class="nav-action-btn danger"
+              >
+                <i data-lucide="trash-2" style="width:12px;height:12px"></i>
+              </button>
             </div>
           </div>
       `;
 
-      // Render subfolders list indented under subject
       if (hasSubfolders) {
-        html += `<div class="ml-4 pl-2.5 border-l border-[#242424] my-1 space-y-0.5">`;
+        html += `<div class="ml-4 pl-2.5 border-l border-[var(--border)] my-1 space-y-0.5">`;
         subfolders.forEach(sub => {
           const subCount = filesDb.filter(f => f.folderId === folder.id && f.subfolderId === sub.id).length;
           const isSubSelected = isSelected && currentSubfolderId === sub.id;
@@ -1092,17 +1056,19 @@
               role="button"
               tabindex="0"
               onclick="event.stopPropagation(); selectSubjectAndSubfolder('${safeFolderId}', '${safeSubId}')"
-              class="group/sub w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs cursor-pointer select-none transition-all ${
-                isSubSelected
-                  ? 'bg-[#850000]/25 text-[#f87171] font-bold border-l-2 border-[#ef4444]'
-                  : 'text-[#888888] hover:text-white hover:bg-[#161616]'
-              }"
+              class="nav-item text-xs !py-1 ${isSubSelected ? 'active' : ''}"
             >
-              <div class="flex items-center space-x-2 min-w-0 flex-1 truncate pointer-events-none">
-                <i data-lucide="corner-down-right" class="w-3 h-3 flex-shrink-0 ${isSubSelected ? 'text-[#ef4444]' : 'text-amber-500/70'}" aria-hidden="true"></i>
-                <span class="truncate">${escapeHtml(sub.name)}</span>
+              <i data-lucide="corner-down-right" class="icon !w-3.5 !h-3.5" style="color: ${isSubSelected ? 'var(--accent)' : 'var(--text-3)'}"></i>
+              <span class="truncate">${escapeHtml(sub.name)}</span>
+              <span class="nav-count">${subCount}</span>
+              <div class="nav-actions" onclick="event.stopPropagation()">
+                <button class="nav-action-btn" onclick="openRenameSubfolderModal('${safeSubId}')" title="Переименовать подпапку">
+                  <i data-lucide="pencil" style="width:11px;height:11px"></i>
+                </button>
+                <button class="nav-action-btn danger" onclick="deleteSubfolder('${safeSubId}')" title="Удалить подпапку">
+                  <i data-lucide="trash-2" style="width:11px;height:11px"></i>
+                </button>
               </div>
-              <span class="text-[10px] font-mono text-[#666666] ml-1.5 flex-shrink-0 pointer-events-none">${subCount}</span>
             </div>
           `;
         });
@@ -1351,7 +1317,7 @@
     const count = filesDb.filter(f => f.folderId === id).length;
     let confirmMsg = `Вы действительно хотите удалить предмет «${folder.name}»?`;
     if (count > 0) {
-      confirmMsg += `\n\n⚠️ ВНИМАНИЕ: Все находящиеся в нём файлы (${count} шт.) также будут безвозвратно удалены из облака!`;
+      confirmMsg += `\n\nВнимание: Все находящиеся в нём файлы (${count} шт.) также будут безвозвратно удалены из облака!`;
     }
 
     const confirmed = await customConfirm({
@@ -1527,7 +1493,7 @@
 
     let confirmMsg = `Вы действительно хотите удалить папку «${sub.name}»?`;
     if (count > 0) {
-      confirmMsg += `\n\n⚠️ ВНИМАНИЕ: Все находящиеся в ней файлы (${count} шт.) также будут безвозвратно удалены из облака!`;
+      confirmMsg += `\n\nВнимание: Все находящиеся в ней файлы (${count} шт.) также будут безвозвратно удалены из облака!`;
     }
 
     const confirmed = await customConfirm({
@@ -1753,11 +1719,11 @@
     const btnList = document.getElementById("viewBtnList");
 
     if (mode === "grid") {
-      if (btnGrid) btnGrid.className = "h-7 w-7 flex items-center justify-center rounded text-[#f87171] bg-[#222222] transition-all";
-      if (btnList) btnList.className = "h-7 w-7 flex items-center justify-center rounded text-[#a3a3a3] hover:text-white transition-all ml-0.5";
+      if (btnGrid) btnGrid.className = "h-7 w-7 flex items-center justify-center rounded text-[#f87171] bg-[#222222] transition-colors";
+      if (btnList) btnList.className = "h-7 w-7 flex items-center justify-center rounded text-[#a3a3a3] hover:text-white transition-colors ml-0.5";
     } else {
-      if (btnList) btnList.className = "h-7 w-7 flex items-center justify-center rounded text-[#f87171] bg-[#222222] transition-all ml-0.5";
-      if (btnGrid) btnGrid.className = "h-7 w-7 flex items-center justify-center rounded text-[#a3a3a3] hover:text-white transition-all";
+      if (btnList) btnList.className = "h-7 w-7 flex items-center justify-center rounded text-[#f87171] bg-[#222222] transition-colors ml-0.5";
+      if (btnGrid) btnGrid.className = "h-7 w-7 flex items-center justify-center rounded text-[#a3a3a3] hover:text-white transition-colors";
     }
 
     renderFiles();
@@ -1802,10 +1768,10 @@
         tabindex="0"
         onclick="selectSubjectAndSubfolder('${safeFolderId}', '${safeSubId}')"
         onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault(); selectSubjectAndSubfolder('${safeFolderId}', '${safeSubId}');}"
-        class="vault-card rounded-xl p-3.5 flex items-center justify-between cursor-pointer group transition-all select-none hover:border-[#850000]/60"
+        class="vault-card rounded-xl p-3.5 flex items-center justify-between cursor-pointer group transition-colors select-none hover:border-[#850000]/60"
       >
         <div class="flex items-center space-x-3 min-w-0 flex-1 pointer-events-none">
-          <div class="w-10 h-10 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center flex-shrink-0 text-amber-400 group-hover:text-[#ef4444] group-hover:bg-[#850000]/20 group-hover:border-[#850000]/40 transition-all">
+          <div class="w-10 h-10 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center flex-shrink-0 text-amber-400 group-hover:text-[#ef4444] group-hover:bg-[#850000]/20 group-hover:border-[#850000]/40 transition-colors">
             <i data-lucide="folder" class="w-5 h-5" aria-hidden="true"></i>
           </div>
           <div class="min-w-0 flex-1">
@@ -1820,7 +1786,7 @@
             onclick="event.stopPropagation(); openRenameSubfolderModal('${safeSubId}')" 
             title="Переименовать папку"
             aria-label="Переименовать папку ${escapeHtml(sub.name)}"
-            class="w-7 h-7 flex items-center justify-center text-[#a3a3a3] hover:text-[#f87171] hover:bg-[#850000]/15 rounded-lg transition-all"
+            class="w-7 h-7 flex items-center justify-center text-[#a3a3a3] hover:text-[#f87171] hover:bg-[#850000]/15 rounded-lg transition-colors"
           >
             <i data-lucide="edit-2" class="w-3.5 h-3.5" aria-hidden="true"></i>
           </button>
@@ -1829,7 +1795,7 @@
             onclick="event.stopPropagation(); deleteSubfolder('${safeSubId}')" 
             title="Удалить папку"
             aria-label="Удалить папку ${escapeHtml(sub.name)}"
-            class="w-7 h-7 flex items-center justify-center text-[#a3a3a3] hover:text-rose-400 hover:bg-rose-500/15 rounded-lg transition-all"
+            class="w-7 h-7 flex items-center justify-center text-[#a3a3a3] hover:text-rose-400 hover:bg-rose-500/15 rounded-lg transition-colors"
           >
             <i data-lucide="trash-2" class="w-3.5 h-3.5" aria-hidden="true"></i>
           </button>
@@ -1885,7 +1851,7 @@
             <button 
               type="button"
               onclick="openRenameSubfolderModal('${safeSubId}')" 
-              class="inline-flex items-center space-x-1 px-2.5 py-1 text-xs text-[#a3a3a3] hover:text-white bg-[#1a1a1a] hover:bg-[#222222] rounded-lg border border-[#2a2a2a] transition-all"
+              class="inline-flex items-center space-x-1 px-2.5 py-1 text-xs text-[#a3a3a3] hover:text-white bg-[#1a1a1a] hover:bg-[#222222] rounded-lg border border-[#2a2a2a] transition-colors"
               title="Переименовать эту папку"
             >
               <i data-lucide="edit-2" class="w-3.5 h-3.5" aria-hidden="true"></i>
@@ -1894,7 +1860,7 @@
             <button 
               type="button"
               onclick="deleteSubfolder('${safeSubId}')" 
-              class="inline-flex items-center space-x-1 px-2.5 py-1 text-xs text-rose-400 hover:text-white bg-rose-500/10 hover:bg-rose-500/30 rounded-lg border border-rose-500/20 transition-all"
+              class="inline-flex items-center space-x-1 px-2.5 py-1 text-xs text-rose-400 hover:text-white bg-rose-500/10 hover:bg-rose-500/30 rounded-lg border border-rose-500/20 transition-colors"
               title="Удалить эту папку"
             >
               <i data-lucide="trash-2" class="w-3.5 h-3.5" aria-hidden="true"></i>
@@ -1910,14 +1876,14 @@
             <div class="w-14 h-14 mx-auto rounded-2xl bg-[#161616] border border-[#242424] text-[#a3a3a3] flex items-center justify-center mb-3">
               <i data-lucide="folder-open" class="w-7 h-7 text-amber-500" aria-hidden="true"></i>
             </div>
-            <h3 class="text-sm font-bold text-white uppercase tracking-wider">Папка «${escapeHtml(sub.name)}» пуста</h3>
+            <h3 class="text-sm font-bold text-white font-semibold">Папка «${escapeHtml(sub.name)}» пуста</h3>
             <p class="text-xs text-[#a3a3a3] mt-1 max-w-sm mx-auto leading-relaxed">
               ${searchQuery ? 'Ничего не найдено по вашему запросу.' : `В этой папке пока нет файлов. Нажмите «Загрузить» или просто перетащите файлы сюда.`}
             </p>
             ${!searchQuery ? `
               <button 
                 onclick="triggerFileInput()" 
-                class="mt-4 px-4 py-2.5 btn-tactile-primary text-white rounded-xl text-xs font-bold uppercase tracking-wider inline-flex items-center space-x-1.5"
+                class="mt-4 px-4 py-2.5 btn-tactile-primary text-white rounded-xl text-xs font-bold font-semibold inline-flex items-center space-x-1.5"
               >
                 <i data-lucide="upload" class="w-3.5 h-3.5" aria-hidden="true"></i>
                 <span>Загрузить файлы в «${escapeHtml(sub.name)}»</span>
@@ -1962,7 +1928,7 @@
               <div class="w-14 h-14 mx-auto rounded-2xl bg-[#161616] border border-[#242424] text-[#a3a3a3] flex items-center justify-center mb-3">
                 <i data-lucide="search" class="w-7 h-7 text-[#f87171]" aria-hidden="true"></i>
               </div>
-              <h3 class="text-sm font-bold text-white uppercase tracking-wider">Ничего не найдено</h3>
+              <h3 class="text-sm font-bold text-white font-semibold">Ничего не найдено</h3>
               <p class="text-xs text-[#a3a3a3] mt-1 max-w-sm mx-auto">
                 По запросу «${escapeHtml(searchQuery)}» в предмете «${escapeHtml(folder ? folder.name : '')}» файлов не найдено.
               </p>
@@ -1990,21 +1956,21 @@
             <div class="w-16 h-16 mx-auto rounded-2xl bg-[#161616] border border-[#242424] text-[#a3a3a3] flex items-center justify-center mb-4">
               <i data-lucide="folder-open" class="w-8 h-8 text-[#f87171]" aria-hidden="true"></i>
             </div>
-            <h3 class="text-sm font-bold text-white uppercase tracking-wider">Предмет пока пуст</h3>
+            <h3 class="text-sm font-bold text-white font-semibold">Предмет пока пуст</h3>
             <p class="text-xs text-[#a3a3a3] mt-1 max-w-sm mx-auto leading-relaxed">
               Создайте подпапку (например, «1 практическая») или сразу загрузите материалы.
             </p>
             <div class="mt-4 flex items-center justify-center gap-2.5 flex-wrap">
               <button 
                 onclick="openCreateSubfolderModal()" 
-                class="px-4 py-2.5 btn-tactile-primary text-white rounded-xl text-xs font-bold uppercase tracking-wider inline-flex items-center space-x-1.5"
+                class="px-4 py-2.5 btn-tactile-primary text-white rounded-xl text-xs font-bold font-semibold inline-flex items-center space-x-1.5"
               >
                 <i data-lucide="folder-plus" class="w-3.5 h-3.5" aria-hidden="true"></i>
                 <span>Создать папку</span>
               </button>
               <button 
                 onclick="triggerFileInput()" 
-                class="px-4 py-2.5 btn-tactile-secondary text-[#cccccc] hover:text-white rounded-xl text-xs font-bold uppercase tracking-wider inline-flex items-center space-x-1.5"
+                class="px-4 py-2.5 btn-tactile-secondary text-[#cccccc] hover:text-white rounded-xl text-xs font-bold font-semibold inline-flex items-center space-x-1.5"
               >
                 <i data-lucide="upload" class="w-3.5 h-3.5" aria-hidden="true"></i>
                 <span>Загрузить файл</span>
@@ -2025,12 +1991,12 @@
             <div class="flex items-center justify-between mb-3">
               <div class="flex items-center space-x-2">
                 <i data-lucide="folder-tree" class="w-4 h-4 text-amber-500" aria-hidden="true"></i>
-                <h3 class="text-xs font-bold text-white uppercase tracking-wider">Подпапки</h3>
+                <h3 class="text-xs font-bold text-white font-semibold">Подпапки</h3>
                 <span class="px-2 py-0.5 rounded text-[11px] font-mono text-[#a3a3a3] bg-[#161616] border border-[#262626]">${subfolders.length}</span>
               </div>
               <button 
                 onclick="openCreateSubfolderModal()" 
-                class="inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-bold text-[#f87171] hover:text-white bg-[#850000]/15 hover:bg-[#970000] rounded-lg border border-[#850000]/30 transition-all"
+                class="inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-bold text-[#f87171] hover:text-white bg-[#850000]/15 hover:bg-[#970000] rounded-lg border border-[#850000]/30 transition-colors"
               >
                 <i data-lucide="folder-plus" class="w-3.5 h-3.5" aria-hidden="true"></i>
                 <span>Создать папку</span>
@@ -2050,7 +2016,7 @@
             <div class="flex items-center justify-between mb-3 ${hasSubfolders ? 'pt-4 border-t border-[#1e1e1e]' : ''}">
               <div class="flex items-center space-x-2">
                 <i data-lucide="files" class="w-4 h-4 text-[#a3a3a3]" aria-hidden="true"></i>
-                <h3 class="text-xs font-bold text-white uppercase tracking-wider">${hasSubfolders ? 'Файлы без подпапки' : 'Файлы предмета'}</h3>
+                <h3 class="text-xs font-bold text-white font-semibold">${hasSubfolders ? 'Файлы без подпапки' : 'Файлы предмета'}</h3>
                 <span class="px-2 py-0.5 rounded text-[11px] font-mono text-[#a3a3a3] bg-[#161616] border border-[#262626]">${rootFiles.length}</span>
               </div>
             </div>
@@ -2063,7 +2029,7 @@
       } else if (hasSubfolders) {
         html += `
           <div class="p-5 text-center border border-dashed border-[#242424] rounded-xl bg-[#121212]/50 mt-2">
-            <p class="text-xs text-[#a3a3a3]">В корне предмета нет отдельных файлов — все материалы распределены по папкам выше.</p>
+            <p class="text-xs text-[#a3a3a3]">В корне предмета нет отдельных файлов , все материалы распределены по папкам выше.</p>
             <button onclick="triggerFileInput()" class="mt-2.5 px-3.5 py-1.5 btn-tactile-secondary text-xs text-[#cccccc] hover:text-white rounded-lg inline-flex items-center space-x-1.5 font-medium">
               <i data-lucide="upload" class="w-3.5 h-3.5" aria-hidden="true"></i>
               <span>Загрузить файл в корень</span>
@@ -2090,14 +2056,14 @@
           <div class="w-16 h-16 mx-auto rounded-2xl bg-[#161616] border border-[#242424] text-[#a3a3a3] flex items-center justify-center mb-4">
             <i data-lucide="folder-open" class="w-8 h-8 text-[#f87171]" aria-hidden="true"></i>
           </div>
-          <h3 class="text-sm font-bold text-white uppercase tracking-wider">Файлов пока нет</h3>
+          <h3 class="text-sm font-bold text-white font-semibold">Файлов пока нет</h3>
           <p class="text-xs text-[#a3a3a3] mt-1 max-w-sm mx-auto leading-relaxed">
             ${searchQuery ? 'Ничего не найдено по вашему поисковому запросу.' : 'Здесь пока пусто. Нажмите кнопку «Загрузить» или просто перетащите файлы на диск.'}
           </p>
           ${!searchQuery ? `
             <button 
               onclick="triggerFileInput()" 
-              class="mt-4 px-4 py-2.5 btn-tactile-primary text-white rounded-xl text-xs font-bold uppercase tracking-wider inline-flex items-center space-x-1.5"
+              class="mt-4 px-4 py-2.5 btn-tactile-primary text-white rounded-xl text-xs font-bold font-semibold inline-flex items-center space-x-1.5"
             >
               <i data-lucide="upload" class="w-3.5 h-3.5" aria-hidden="true"></i>
               <span>Загрузить первый файл</span>
@@ -2130,33 +2096,36 @@
     const ext = (fileName.split('.').pop() || '').toLowerCase();
     
     if (['doc', 'docx'].includes(ext)) {
-      return { type: 'DOCX', badge: 'bg-blue-500/10 text-blue-400 border-blue-500/30', icon: 'file-text' };
+      return { type: 'DOC', cls: 'doc', badge: 'bg-blue-500/10 text-blue-400 border-blue-500/30', icon: 'file-text' };
     }
     if (['pdf'].includes(ext)) {
-      return { type: 'PDF', badge: 'bg-rose-500/10 text-rose-400 border-rose-500/30', icon: 'file-text' };
+      return { type: 'PDF', cls: 'pdf', badge: 'bg-rose-500/10 text-rose-400 border-rose-500/30', icon: 'file-text' };
+    }
+    if (['psd'].includes(ext)) {
+      return { type: 'PSD', cls: 'psd', badge: 'bg-purple-500/10 text-purple-400 border-purple-500/30', icon: 'image' };
     }
     if (['xls', 'xlsx', 'csv'].includes(ext)) {
-      return { type: 'TABLE', badge: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30', icon: 'table' };
+      return { type: 'XLS', cls: 'table', badge: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30', icon: 'table' };
     }
     if (['ppt', 'pptx'].includes(ext)) {
-      return { type: 'SLIDES', badge: 'bg-amber-500/10 text-amber-400 border-amber-500/30', icon: 'presentation' };
+      return { type: 'PPT', cls: 'presentation', badge: 'bg-amber-500/10 text-amber-400 border-amber-500/30', icon: 'presentation' };
     }
     if (['zip', 'rar', '7z', 'tar', 'gz'].includes(ext)) {
-      return { type: 'ARCHIVE', badge: 'bg-yellow-500/10 text-yellow-400 border-yellow-500/30', icon: 'archive' };
+      return { type: 'ZIP', cls: 'zip', badge: 'bg-yellow-500/10 text-yellow-400 border-yellow-500/30', icon: 'archive' };
     }
     if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'].includes(ext)) {
-      return { type: 'IMAGE', badge: 'bg-purple-500/10 text-purple-400 border-purple-500/30', icon: 'image' };
+      return { type: 'IMG', cls: 'img', badge: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30', icon: 'image' };
     }
     if (['mp3', 'wav', 'ogg', 'm4a', 'flac', 'aac'].includes(ext)) {
-      return { type: 'AUDIO', badge: 'bg-amber-500/10 text-amber-400 border-amber-500/30', icon: 'headphones' };
+      return { type: 'AUDIO', cls: 'audio', badge: 'bg-amber-500/10 text-amber-400 border-amber-500/30', icon: 'headphones' };
     }
     if (['mp4', 'mov', 'webm', 'mkv', 'avi'].includes(ext)) {
-      return { type: 'VIDEO', badge: 'bg-pink-500/10 text-pink-400 border-pink-500/30', icon: 'video' };
+      return { type: 'VIDEO', cls: 'video', badge: 'bg-pink-500/10 text-pink-400 border-pink-500/30', icon: 'video' };
     }
     if (['py', 'js', 'html', 'css', 'cs', 'cpp', 'java', 'json', 'sql', 'md', 'ts'].includes(ext)) {
-      return { type: 'CODE', badge: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/30', icon: 'code' };
+      return { type: 'CODE', cls: 'code', badge: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/30', icon: 'code' };
     }
-    return { type: 'FILE', badge: 'bg-[#181818] text-[#cccccc] border-[#292929]', icon: 'file' };
+    return { type: 'FILE', cls: 'file', badge: 'bg-[#181818] text-[#cccccc] border-[#292929]', icon: 'file' };
   }
 
   function renderFileCard(file) {
@@ -2168,74 +2137,22 @@
     const safeId = escapeHtml(file.id);
 
     return `
-      <div class="vault-card rounded-xl p-4 flex flex-col justify-between space-y-3 shadow-sm group">
-        
-        <!-- Top info -->
-        <div class="flex items-start justify-between gap-2.5">
-          <div class="flex items-center space-x-3 min-w-0 flex-1">
-            <div class="w-10 h-10 rounded-lg border flex items-center justify-center font-bold text-xs flex-shrink-0 ${meta.badge}">
-              <i data-lucide="${meta.icon}" class="w-5 h-5" aria-hidden="true"></i>
-            </div>
-            <div class="min-w-0 flex-1">
-              <h3 
-                tabindex="0"
-                role="button"
-                aria-label="Предпросмотр файла ${escapeHtml(file.name)}"
-                class="text-xs font-bold text-white truncate group-hover:text-[#f87171] focus:text-[#f87171] focus:outline-none transition-colors cursor-pointer"
-                onclick="openPreview('${safeId}')"
-                onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault(); openPreview('${safeId}');}"
-                title="${escapeHtml(file.name)}"
-              >
-                ${escapeHtml(file.name)}
-              </h3>
-              <span class="text-[10px] text-[#a3a3a3] flex items-center space-x-1 mt-0.5 min-w-0">
-                <i data-lucide="folder" class="w-3 h-3 text-[#a3a3a3] flex-shrink-0" aria-hidden="true"></i>
-                <span class="truncate block min-w-0">${escapeHtml(subjectName)}${subfolderName ? ' › ' + escapeHtml(subfolderName) : ''}</span>
-              </span>
-            </div>
-          </div>
+      <div class="file-card group" onclick="openPreview('${safeId}')">
+        <div class="file-card-actions" onclick="event.stopPropagation()">
+          <button onclick="openPreview('${safeId}')" title="Предпросмотр"><i data-lucide="eye" style="width:12px;height:12px"></i></button>
+          <button onclick="openMoveFileModal('${safeId}')" title="Переместить"><i data-lucide="folder-input" style="width:12px;height:12px"></i></button>
+          <button onclick="downloadFile('${safeId}')" title="Скачать"><i data-lucide="download" style="width:12px;height:12px"></i></button>
+          <button class="danger" onclick="deleteFile('${safeId}')" title="Удалить"><i data-lucide="trash-2" style="width:12px;height:12px"></i></button>
         </div>
-
-        <!-- Bottom Meta & Actions -->
-        <div class="pt-2.5 border-t border-[#1e1e1e] flex items-center justify-between text-[11px] text-[#a3a3a3]">
-          <span class="font-mono text-[#a3a3a3]">${escapeHtml(file.sizeText || '0 КБ')}</span>
-          
-          <div class="flex items-center space-x-1">
-            <button 
-              onclick="openPreview('${safeId}')"
-              title="Предпросмотр файла"
-              aria-label="Предпросмотр файла ${escapeHtml(file.name)}"
-              class="w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center text-[#a3a3a3] hover:text-[#f87171] hover:bg-[#850000]/15 rounded-lg transition-all"
-            >
-              <i data-lucide="eye" class="w-4 h-4" aria-hidden="true"></i>
-            </button>
-            <button 
-              onclick="openMoveFileModal('${safeId}')"
-              title="Переместить в другую папку"
-              aria-label="Переместить файл ${escapeHtml(file.name)}"
-              class="w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center text-[#a3a3a3] hover:text-amber-400 hover:bg-amber-500/15 rounded-lg transition-all"
-            >
-              <i data-lucide="folder-input" class="w-4 h-4" aria-hidden="true"></i>
-            </button>
-            <button 
-              onclick="downloadFile('${safeId}')"
-              title="Скачать файл"
-              aria-label="Скачать файл ${escapeHtml(file.name)}"
-              class="w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center text-[#a3a3a3] hover:text-emerald-400 hover:bg-emerald-500/10 rounded-lg transition-all"
-            >
-              <i data-lucide="download" class="w-4 h-4" aria-hidden="true"></i>
-            </button>
-            <button 
-              onclick="deleteFile('${safeId}')"
-              title="Удалить файл"
-              aria-label="Удалить файл ${escapeHtml(file.name)}"
-              class="w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center text-[#a3a3a3] hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-all"
-            >
-              <i data-lucide="trash-2" class="w-4 h-4" aria-hidden="true"></i>
-            </button>
-          </div>
+        <div class="file-card-icon ${meta.cls || 'doc'}">${meta.type}</div>
+        <div class="file-card-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</div>
+        <div class="file-card-meta">
+          <span><i data-lucide="hard-drive" style="width:11px;height:11px"></i> ${escapeHtml(file.sizeText || '0 КБ')}</span>
+          <span><i data-lucide="calendar" style="width:11px;height:11px"></i> ${escapeHtml(file.uploadedAt || '')}</span>
         </div>
-
+        <div class="text-[10px] text-[var(--text-3)] truncate mt-1">
+          <i data-lucide="folder" class="w-3 h-3 inline-block mr-1 opacity-60"></i>${escapeHtml(subjectName)}${subfolderName ? ' › ' + escapeHtml(subfolderName) : ''}
+        </div>
       </div>
     `;
   }
@@ -2249,66 +2166,36 @@
     const safeId = escapeHtml(file.id);
 
     return `
-      <div class="p-3.5 flex items-center justify-between hover:bg-[#161616] transition-all text-xs gap-3">
+      <div class="p-3 flex items-center justify-between hover:bg-[var(--bg-hover)] transition-colors text-xs gap-3 border-b border-[var(--border)] cursor-pointer" onclick="openPreview('${safeId}')">
         <div class="flex items-center space-x-3 min-w-0 flex-1">
-          <div class="w-8 h-8 rounded-lg border flex items-center justify-center font-bold text-xs flex-shrink-0 ${meta.badge}">
-            <i data-lucide="${meta.icon}" class="w-4 h-4" aria-hidden="true"></i>
-          </div>
+          <div class="file-card-icon ${meta.cls || 'doc'} !w-8 !h-8 !text-[10px] !mb-0 flex-shrink-0">${meta.type}</div>
           <div class="min-w-0 flex-1">
-            <h3 
-              tabindex="0"
-              role="button"
-              aria-label="Предпросмотр файла ${escapeHtml(file.name)}"
-              class="font-semibold text-white truncate cursor-pointer hover:text-[#f87171] focus:text-[#f87171] focus:outline-none transition-colors"
-              onclick="openPreview('${safeId}')"
-              onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault(); openPreview('${safeId}');}"
-              title="${escapeHtml(file.name)}"
-            >
+            <h3 class="font-medium text-[var(--text-1)] truncate cursor-pointer hover:text-[var(--accent)] transition-colors" title="${escapeHtml(file.name)}">
               ${escapeHtml(file.name)}
             </h3>
-            <p class="text-[10px] text-[#a3a3a3] mt-0.5 truncate flex items-center space-x-1">
-              <i data-lucide="folder" class="w-3 h-3 text-[#a3a3a3] flex-shrink-0" aria-hidden="true"></i>
+            <p class="text-[10px] text-[var(--text-3)] mt-0.5 truncate flex items-center space-x-1">
+              <i data-lucide="folder" class="w-3 h-3 opacity-60 flex-shrink-0"></i>
               <span class="truncate">${escapeHtml(subjectName)}${subfolderName ? ' › ' + escapeHtml(subfolderName) : ''}</span>
             </p>
           </div>
         </div>
 
-        <div class="flex items-center space-x-3 sm:space-x-4 flex-shrink-0 text-[#a3a3a3]">
+        <div class="flex items-center space-x-3 flex-shrink-0 text-[var(--text-3)]" onclick="event.stopPropagation()">
           <span class="font-mono text-[11px]">${escapeHtml(file.sizeText || '')}</span>
           <span class="text-[11px] hidden sm:inline">${escapeHtml(file.uploadedAt || '')}</span>
           
           <div class="flex items-center space-x-1">
-            <button 
-              onclick="openPreview('${safeId}')"
-              title="Предпросмотр файла"
-              aria-label="Предпросмотр ${escapeHtml(file.name)}"
-              class="w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center text-[#a3a3a3] hover:text-[#f87171] hover:bg-[#850000]/15 rounded-lg transition-all"
-            >
-              <i data-lucide="eye" class="w-4 h-4" aria-hidden="true"></i>
+            <button onclick="openPreview('${safeId}')" title="Предпросмотр" class="nav-action-btn">
+              <i data-lucide="eye" style="width:13px;height:13px"></i>
             </button>
-            <button 
-              onclick="openMoveFileModal('${safeId}')"
-              title="Переместить в другую папку"
-              aria-label="Переместить ${escapeHtml(file.name)}"
-              class="w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center text-[#a3a3a3] hover:text-amber-400 hover:bg-amber-500/15 rounded-lg transition-all"
-            >
-              <i data-lucide="folder-input" class="w-4 h-4" aria-hidden="true"></i>
+            <button onclick="openMoveFileModal('${safeId}')" title="Переместить" class="nav-action-btn">
+              <i data-lucide="folder-input" style="width:13px;height:13px"></i>
             </button>
-            <button 
-              onclick="downloadFile('${safeId}')"
-              title="Скачать файл"
-              aria-label="Скачать ${escapeHtml(file.name)}"
-              class="w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center text-[#a3a3a3] hover:text-emerald-400 hover:bg-emerald-500/10 rounded-lg transition-all"
-            >
-              <i data-lucide="download" class="w-4 h-4" aria-hidden="true"></i>
+            <button onclick="downloadFile('${safeId}')" title="Скачать" class="nav-action-btn">
+              <i data-lucide="download" style="width:13px;height:13px"></i>
             </button>
-            <button 
-              onclick="deleteFile('${safeId}')"
-              title="Удалить файл"
-              aria-label="Удалить ${escapeHtml(file.name)}"
-              class="w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center text-[#a3a3a3] hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-all"
-            >
-              <i data-lucide="trash-2" class="w-4 h-4" aria-hidden="true"></i>
+            <button onclick="deleteFile('${safeId}')" title="Удалить" class="nav-action-btn danger">
+              <i data-lucide="trash-2" style="width:13px;height:13px"></i>
             </button>
           </div>
         </div>
@@ -2522,7 +2409,7 @@
       const pct = Math.round(((i + 1) / totalCount) * 100);
 
       if (progressText) {
-        progressText.innerHTML = `<span class="animate-spin text-[#f87171]" aria-hidden="true">⏳</span><span>Загрузка в «${escapeHtml(targetFolderName)}»: ${escapeHtml(file.name)} (${i + 1}/${totalCount})...</span>`;
+        progressText.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-[#f87171] mr-2 inline"></i><span>Загрузка в «${escapeHtml(targetFolderName)}»: ${escapeHtml(file.name)} (${i + 1}/${totalCount})...</span>`;
       }
       if (progressBar) progressBar.style.width = `${pct}%`;
       if (progressPercent) progressPercent.innerText = `${pct}%`;
@@ -2544,7 +2431,7 @@
         showToast(`Файл «${file.name}» (${mb} МБ) превышает лимит 50 МБ!`, "error");
         await customAlert({
           title: "Превышен лимит размера файла",
-          message: `Файл «${file.name}» весит ${mb} МБ.\n\nВ облаке установлен лимит: до 50 МБ на один файл.\n\nРекомендация:\n• Разбейте файл на части через архиватор (ZIP по 45 МБ).\n• Либо сожмите файл перед загрузкой.`,
+          message: `Файл «${file.name}» весит ${mb} МБ.\n\nВ облаке установлен лимит: до 50 МБ на один файл.\n\nРекомендация:\n1. Разбейте файл на части через архиватор (ZIP по 45 МБ).\n2. Либо сожмите файл перед загрузкой.`,
           type: "warning",
           confirmText: "Понятно"
         });
@@ -2598,7 +2485,7 @@
             confirmText: "Закрыть"
           });
         } else {
-          showToast(`Ошибка загрузки: ${file.name}`, "error");
+          const shortErr = (err && err.message) ? err.message.replace(/^Error:\s*/, "") : "сбой сети"; showToast(`Ошибка загрузки: ${file.name} (${shortErr})`, "error");
         }
       }
     }
@@ -2616,7 +2503,9 @@
 
     renderSubjectsNav();
     renderFiles();
-    showToast(`Загружено в «${targetFolderName}»: ${formatFilesCount(successCount)}`, "success");
+    if (successCount > 0) {
+      showToast(`Загружено в «${targetFolderName}»: ${formatFilesCount(successCount)}`, "success");
+    }
   }
 
   // ================= DOWNLOAD & ZIP (WITH BATCH CONCURRENCY) =================
@@ -2942,7 +2831,7 @@
     }
 
     const ext = (file.name.split('.').pop() || '').toLowerCase();
-    bodyEl.innerHTML = `<div class="text-xs text-[#a3a3a3] flex items-center space-x-2"><span class="animate-spin text-[#f87171]" aria-hidden="true">⏳</span><span>Загрузка предпросмотра...</span></div>`;
+    bodyEl.innerHTML = `<div class="text-xs text-[#a3a3a3] flex items-center space-x-2"><i data-lucide="loader-2" class="w-4 h-4 animate-spin text-[#f87171] mr-2 inline"></i><span>Загрузка предпросмотра...</span></div>`;
 
     modal.classList.remove("hidden");
     trapFocus(modal);
@@ -3018,7 +2907,7 @@
       // 5. DOCX (WITH LAZY LOADED MAMMOTH)
       if (ext === 'docx') {
         if (typeof mammoth === "undefined") {
-          bodyEl.innerHTML = `<div class="text-xs text-[#a3a3a3] flex items-center space-x-2"><span class="animate-spin text-[#f87171]" aria-hidden="true">⏳</span><span>Загрузка модуля документов Word...</span></div>`;
+          bodyEl.innerHTML = `<div class="text-xs text-[#a3a3a3] flex items-center space-x-2"><i data-lucide="loader-2" class="w-4 h-4 animate-spin text-[#f87171] mr-2 inline"></i><span>Загрузка модуля документов Word...</span></div>`;
           await loadScript("https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js");
         }
         const resp = await fetch(file.url);
@@ -3060,7 +2949,7 @@
           <p class="text-xs text-[#cccccc]">Предпросмотр формата .${escapeHtml(ext)} в браузере не поддерживается.</p>
           <button 
             onclick="downloadFile('${safeId}')"
-            class="px-4 py-2 btn-tactile-primary text-white rounded-xl text-xs font-bold uppercase tracking-wider inline-flex items-center space-x-1.5"
+            class="px-4 py-2 btn-tactile-primary text-white rounded-xl text-xs font-bold font-semibold inline-flex items-center space-x-1.5"
           >
             <i data-lucide="download" class="w-3.5 h-3.5" aria-hidden="true"></i>
             <span>Скачать файл</span>
@@ -3285,11 +3174,11 @@
           if (reqTime > lastHandledTime && (Date.now() - reqTime < 300000)) {
             localStorage.setItem("disk_last_handled_code_req", String(reqTime));
             const reqCode = db.lastCodeRequest.code || getWeeklyCodeInfo().code;
-            showToast(`🔔 Запрос из колледжа! Код для входа: ${reqCode}`, "info");
+            showToast(`Запрос из колледжа. Код для входа: ${reqCode}`, "info");
 
             if ("Notification" in window && Notification.permission === "granted") {
               try {
-                new Notification("🔔 Студенческий Диск: Запрос кода из аудитории", {
+                new Notification("Студенческий Диск: Запрос кода из аудитории", {
                   body: `Компьютер в колледже запросил код доступа: ${reqCode}`,
                   tag: "college-code-request"
                 });
@@ -3359,7 +3248,7 @@
     const { code, nextMonFormatted } = getWeeklyCodeInfo();
     const modalCodeVal = document.getElementById("modalWeeklyCodeValue");
     const modalExpires = document.getElementById("modalWeeklyCodeExpires");
-    if (modalCodeVal) modalCodeVal.innerText = isWeeklyCodeRevealed ? code : "••••";
+    if (modalCodeVal) modalCodeVal.innerText = isWeeklyCodeRevealed ? code : "****";
     if (modalExpires) modalExpires.innerText = `До ${nextMonFormatted}`;
     updateNotificationBtnUI();
 
@@ -3426,21 +3315,21 @@
 
       html += `
         <div class="mb-4">
-          <div class="text-[10px] font-mono uppercase tracking-wider text-[#a3a3a3] font-bold px-1 mb-1.5 flex items-center justify-between">
+          <div class="text-[10px] font-mono font-semibold text-[#a3a3a3] font-bold px-1 mb-1.5 flex items-center justify-between">
             <span>Текущее устройство (Этот сеанс)</span>
             <span class="text-emerald-400 font-bold flex items-center space-x-1">
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 live-dot-pulse"></span>
+              <span class="inline-flex text-[10px] text-emerald-400 font-mono">АКТИВНА</span>
               <span>В СЕТИ</span>
             </span>
           </div>
-          <div class="p-3.5 sm:p-4 rounded-xl border border-emerald-500/40 bg-gradient-to-r from-[#141a16] to-[#121614] shadow-md flex items-center justify-between gap-3">
+          <div class="p-3.5 sm:p-4 rounded-xl border border-emerald-500/40 bg-[#181818] shadow-md flex items-center justify-between gap-3">
             <div class="flex items-center space-x-3.5 min-w-0 flex-1">
-              <div class="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 shadow-sm">
+              <div class="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 bg-white/5 border border-white/10 text-emerald-400 shadow-sm">
                 <i data-lucide="${devIcon}" class="w-5 h-5" aria-hidden="true"></i>
               </div>
               <div class="min-w-0 flex-1">
                 <div class="flex items-center space-x-2 flex-wrap">
-                  <span class="text-xs font-black text-white truncate">${escapeHtml(currentSession.name || "Основной ПК")}</span>
+                  <span class="text-xs font-bold text-white truncate">${escapeHtml(currentSession.name || "Основной ПК")}</span>
                   <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">ЭТОТ ПК</span>
                 </div>
                 <div class="text-[11px] text-[#cccccc] font-medium mt-1 truncate">
@@ -3461,7 +3350,7 @@
     // 2. OTHER ACTIVE SESSIONS
     html += `
       <div class="mb-3">
-        <div class="text-[10px] font-mono uppercase tracking-wider text-[#a3a3a3] font-bold px-1 mb-1.5 flex items-center justify-between">
+        <div class="text-[10px] font-mono font-semibold text-[#a3a3a3] font-bold px-1 mb-1.5 flex items-center justify-between">
           <span>Подключенные устройства колледжа (${otherActiveSessions.length})</span>
           ${otherActiveSessions.length > 0 ? `<span class="text-amber-400 text-[10px] font-mono">Требуют внимания</span>` : ''}
         </div>
@@ -3483,16 +3372,16 @@
         const devIcon = s.isMobile ? "smartphone" : "monitor";
 
         html += `
-          <div class="p-3.5 rounded-xl border border-amber-500/30 bg-[#161413] hover:bg-[#1a1715] transition-all flex items-center justify-between gap-3 shadow-sm">
+          <div class="p-3.5 rounded-xl border border-amber-500/30 bg-[#161413] hover:bg-[#1a1715] transition-colors flex items-center justify-between gap-3 shadow-sm">
             <div class="flex items-center space-x-3 min-w-0 flex-1">
-              <div class="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 bg-amber-500/15 border border-amber-500/30 text-amber-400">
+              <div class="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 bg-white/5 border border-white/10 text-amber-400">
                 <i data-lucide="${devIcon}" class="w-4 h-4" aria-hidden="true"></i>
               </div>
               <div class="min-w-0 flex-1">
                 <div class="flex items-center space-x-2 flex-wrap">
                   <span class="text-xs font-bold text-white truncate">${escapeHtml(s.name || "ПК в аудитории")}</span>
                   ${isOnline 
-                    ? `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center space-x-1"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 live-dot-pulse"></span><span>В СЕТИ</span></span>`
+                    ? `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center space-x-1"><span class="inline-flex text-[10px] text-emerald-400 font-mono">АКТИВНА</span><span>В СЕТИ</span></span>`
                     : `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">СЕССИЯ АКТИВНА</span>`}
                 </div>
                 <div class="text-[11px] text-[#cccccc] font-medium mt-0.5 truncate">
@@ -3509,7 +3398,7 @@
               <button 
                 type="button" 
                 onclick="revokeSession('${escapeHtml(s.id)}')" 
-                class="px-2.5 py-1.5 text-xs font-semibold text-rose-300 hover:text-white bg-rose-950/50 hover:bg-rose-900 border border-rose-800/50 hover:border-rose-600 rounded-lg flex items-center space-x-1.5 transition-all shadow-sm"
+                class="px-2.5 py-1.5 text-xs font-semibold text-rose-300 hover:text-white bg-rose-950/50 hover:bg-rose-900 border border-rose-800/50 hover:border-rose-600 rounded-lg flex items-center space-x-1.5 transition-colors shadow-sm"
                 title="Принудительно заблокировать этот компьютер"
               >
                 <i data-lucide="power" class="w-3.5 h-3.5 text-rose-400" aria-hidden="true"></i>
@@ -3527,7 +3416,7 @@
     if (inactiveSessions.length > 0) {
       html += `
         <div class="mt-4 pt-3 border-t border-[#202020]">
-          <div class="text-[10px] font-mono uppercase tracking-wider text-[#8c8c8c] font-bold px-1 mb-2 flex items-center justify-between">
+          <div class="text-[10px] font-mono font-semibold text-[#8c8c8c] font-bold px-1 mb-2 flex items-center justify-between">
             <span>История завершенных сессий (${inactiveSessions.length})</span>
             <span class="text-[10px] text-[#777777]">Отключенные</span>
           </div>
@@ -3703,7 +3592,7 @@
     const headerCodeText = document.getElementById("headerWeeklyCodeText");
     const headerEye = document.getElementById("headerCodeEyeIcon");
     if (headerCodeText) {
-      headerCodeText.innerText = isWeeklyCodeRevealed ? code : "••••";
+      headerCodeText.innerText = isWeeklyCodeRevealed ? code : "****";
       if (isWeeklyCodeRevealed) {
         headerCodeText.classList.remove("text-[#a3a3a3]");
         headerCodeText.classList.add("text-emerald-400");
@@ -3722,7 +3611,7 @@
     const modalEye = document.getElementById("modalCodeEyeIcon");
     const modalExpires = document.getElementById("modalWeeklyCodeExpires");
     if (modalCodeVal) {
-      modalCodeVal.innerText = isWeeklyCodeRevealed ? code : "••••";
+      modalCodeVal.innerText = isWeeklyCodeRevealed ? code : "****";
       if (isWeeklyCodeRevealed) {
         modalCodeVal.classList.remove("text-[#888888]");
         modalCodeVal.classList.add("text-emerald-300", "border-emerald-500/50");
@@ -3747,10 +3636,10 @@
       if (digitEl) {
         if (isWeeklyCodeRevealed) {
           digitEl.innerText = code[i] || "";
-          digitEl.className = "w-11 h-13 flex items-center justify-center font-mono text-2xl font-black bg-[#161616] text-white border border-emerald-500/60 rounded-xl shadow-inner transition-all";
+          digitEl.className = "w-11 h-13 flex items-center justify-center font-mono text-2xl font-bold bg-[#161616] text-white border border-emerald-500/60 rounded-xl shadow-inner transition-colors";
         } else {
           digitEl.innerText = "•";
-          digitEl.className = "w-11 h-13 flex items-center justify-center font-mono text-2xl font-black bg-[#161616] text-[#8c8c8c] border border-[#252525] rounded-xl shadow-inner transition-all";
+          digitEl.className = "w-11 h-13 flex items-center justify-center font-mono text-2xl font-bold bg-[#161616] text-[#8c8c8c] border border-[#252525] rounded-xl shadow-inner transition-colors";
         }
       }
     }
@@ -3870,7 +3759,7 @@
     if (Notification.permission === "granted") {
       const { code, nextMonFormatted } = getWeeklyCodeInfo();
       try {
-        new Notification("🔑 Студенческий Диск — Код для пар", {
+        new Notification("Студенческий Диск: Код для пар", {
           body: `Актуальный код на эту неделю: ${code}\nДействует до: ${nextMonFormatted}`,
           tag: "weekly-code-test"
         });
@@ -3886,7 +3775,7 @@
       if (permission === "granted") {
         const { code, nextMonFormatted } = getWeeklyCodeInfo();
         try {
-          new Notification("🔔 Уведомления на ПК включены!", {
+          new Notification("Уведомления на ПК включены", {
             body: `Код для пар на эту неделю: ${code}\nДействует до: ${nextMonFormatted}`
           });
         } catch (e) {}
@@ -3913,11 +3802,11 @@
     if (lastNotified !== String(weekNum)) {
       localStorage.setItem("disk_last_notified_week", String(weekNum));
 
-      showToast(`🎓 Новый код для колледжа на эту неделю: ${code} (до ${nextMonFormatted})`, "info");
+      showToast(`Новый код для колледжа на эту неделю: ${code} (до ${nextMonFormatted})`, "info");
 
       if ("Notification" in window && Notification.permission === "granted") {
         try {
-          new Notification("🔑 Новый код для пар на эту неделю", {
+          new Notification("Новый код для пар на эту неделю", {
             body: `Код доступа в колледже: ${code}\nДействует до: ${nextMonFormatted}`,
             tag: `weekly-code-${weekNum}`
           });
