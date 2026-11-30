@@ -140,6 +140,19 @@
       return base;
     },
 
+    async fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
+      if (typeof AbortController === "undefined") {
+        return await fetch(url, options);
+      }
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        return await fetch(url, { ...options, signal: controller.signal });
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+
     async upload(path, fileOrBlob, isJson = false) {
       const url = `${SUPABASE_CONFIG.url}/storage/v1/object/${SUPABASE_CONFIG.bucket}/${path}`;
       const contentType = isJson 
@@ -149,11 +162,15 @@
       const headers = this.getHeaders(contentType);
       headers["x-upsert"] = "true";
 
-      const res = await fetch(url, {
+      const fetchOptions = {
         method: "POST",
         headers: headers,
         body: fileOrBlob
-      });
+      };
+
+      const res = isJson
+        ? await this.fetchWithTimeout(url, fetchOptions, 8000)
+        : await fetch(url, fetchOptions);
 
       if (!res.ok) {
         const errText = await res.text();
@@ -168,11 +185,11 @@
       const prefixes = Array.isArray(paths) ? paths : [paths];
 
       try {
-        const res = await fetch(url, {
+        const res = await this.fetchWithTimeout(url, {
           method: "DELETE",
           headers: this.getHeaders("application/json"),
           body: JSON.stringify({ prefixes })
-        });
+        }, 8000);
         return res.ok;
       } catch (e) {
         console.warn("Storage remove note:", e);
@@ -183,7 +200,7 @@
     async fetchJson(path) {
       try {
         const url = this.getPublicUrl(path) + "?t=" + Date.now();
-        const res = await fetch(url, { cache: "no-store" });
+        const res = await this.fetchWithTimeout(url, { cache: "no-store" }, 6000);
         if (!res.ok) return null;
         return await res.json();
       } catch (e) {
@@ -803,25 +820,19 @@
       });
     });
 
-    // Form submission & Submit button listeners
+    // Form submission & Visibility toggle listeners (single binding each)
     const form = document.getElementById("pinForm");
-    if (form) {
+    if (form && !form.dataset.bound) {
+      form.dataset.bound = "1";
       form.addEventListener("submit", (e) => {
         if (e && typeof e.preventDefault === "function") e.preventDefault();
         handlePinSubmit(e);
       });
     }
 
-    const submitBtn = document.getElementById("pinSubmitBtn");
-    if (submitBtn) {
-      submitBtn.addEventListener("click", (e) => {
-        if (e && typeof e.preventDefault === "function") e.preventDefault();
-        handlePinSubmit(e);
-      });
-    }
-
     const toggleBtn = document.getElementById("btnTogglePinVisibility");
-    if (toggleBtn) {
+    if (toggleBtn && !toggleBtn.dataset.bound) {
+      toggleBtn.dataset.bound = "1";
       toggleBtn.addEventListener("click", (e) => {
         if (e && typeof e.preventDefault === "function") e.preventDefault();
         togglePinVisibility();
@@ -867,7 +878,13 @@
     isAuthenticating = true;
 
     const submitBtn = document.getElementById("pinSubmitBtn");
-    const originalBtnHtml = submitBtn ? submitBtn.innerHTML : "";
+    if (submitBtn && !submitBtn.dataset.origHtml) {
+      submitBtn.dataset.origHtml = submitBtn.innerHTML;
+    }
+    const originalBtnHtml = (submitBtn && submitBtn.dataset.origHtml)
+      ? submitBtn.dataset.origHtml
+      : `<i data-lucide="key" class="w-4 h-4"></i><span>Открыть хранилище</span>`;
+
     if (submitBtn) {
       submitBtn.disabled = true;
       submitBtn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white mr-2 inline"></i><span>Проверка доступа...</span>`;
@@ -925,11 +942,14 @@
 
       errorEl?.classList.add("hidden");
 
-      // Register session in cloud registry
-      await registerCurrentSession();
+      // Register session in background so a slow network never freezes the login button
+      registerCurrentSession().catch(() => {});
 
       await unlockDisk();
       showToast(currentDeviceRole === "master" ? "Вход выполнен: Основное устройство (Владелец)" : "Вход выполнен: ПК в колледже (Учебная сессия)", "success");
+    } catch (err) {
+      console.error("Auth error:", err);
+      showToast("Ошибка при проверке доступа", "error");
     } finally {
       if (submitBtn) {
         submitBtn.disabled = false;

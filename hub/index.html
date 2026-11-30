@@ -869,7 +869,7 @@
       <h2 class="pin-title">Введите код доступа</h2>
       <p class="pin-subtitle">Личное облачное хранилище материалов и лабораторных работ</p>
 
-      <form id="pinForm" onsubmit="handlePinSubmit(event); return false;" class="space-y-4">
+      <form id="pinForm" onsubmit="return false;" class="space-y-4">
         
         <!-- Digits row -->
         <div class="flex items-center justify-center gap-2" id="pinInputsContainer">
@@ -880,7 +880,6 @@
           <button 
             type="button" 
             id="btnTogglePinVisibility" 
-            onclick="togglePinVisibility()" 
             title="Показать / скрыть код" 
             aria-label="Показать или скрыть код доступа"
             class="w-12 h-14 flex items-center justify-center text-[var(--text-3)] hover:text-[var(--text-1)] bg-[var(--bg)] border border-[var(--border)] rounded-[var(--radius-m)] transition-colors ml-1"
@@ -943,7 +942,7 @@
           </div>
         </div>
 
-        <button type="submit" id="pinSubmitBtn" onclick="handlePinSubmit(event)" class="btn btn-primary w-full !h-11 !text-sm flex items-center justify-center space-x-2">
+        <button type="submit" id="pinSubmitBtn" class="btn btn-primary w-full !h-11 !text-sm flex items-center justify-center space-x-2">
           <i data-lucide="key" class="w-4 h-4"></i>
           <span>Открыть хранилище</span>
         </button>
@@ -1747,9 +1746,8 @@
   </script>
 
   <!-- Load Data & Main Script -->
-  <!-- Load Data & Main Script -->
-  <script src="data.js"></script>
-  <script src="app.js"></script>
+  <script src="data.js?v=20261130_2"></script>
+  <script src="app.js?v=20261130_2"></script>
 </body>
 </html>
 
