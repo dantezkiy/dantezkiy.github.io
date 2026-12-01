@@ -1,17 +1,6 @@
-// =====================================================================
-// СТУДЕНЧЕСКИЙ ДИСК — ПЕРСОНАЛЬНОЕ ОБЛАКО ПО ПРЕДМЕТАМ
-// =====================================================================
-// ПРИНЦИП ЗАЩИТЫ: Весь исполняемый контекст, алгоритмы проверки ключей,
-// криптографические соли, хэши и база данных файлов изолированы
-// внутри приватного замыкания (IIFE).
-// Никакие системные функции (unlockDisk, getWeeklyCodeInfo, filesDb)
-// НЕ экспортируются в глобальный объект window и недоступны из консоли F12.
-// =====================================================================
-
 (function(window, document) {
   'use strict';
 
-  // Private Isolated State
   let foldersDb = typeof DEFAULT_SUBJECTS !== "undefined" ? [...DEFAULT_SUBJECTS] : [];
   let filesDb = [];
   let currentSubjectId = "ALL";
@@ -23,30 +12,34 @@
   let isUnlocked = false;
   let isAuthenticating = false;
   let isPinMasked = true;
+  let isMasterPasswordMasked = true;
   let pendingUploadFiles = null;
   let syncIntervalId = null;
   let activeFocusTrap = null;
 
-  // Session & Remote Device Management State (Master vs College)
   const SESSIONS_STORAGE_PATH = "sessions_db.json";
+  const WEEKLY_CODE_STORAGE_PATH = "weekly_code_db.json";
   let currentSessionId = localStorage.getItem("disk_session_id") || "";
   let currentDeviceRole = localStorage.getItem("disk_device_role") || "college";
   let selectedLoginRole = localStorage.getItem("disk_is_master_device") === "true" ? "master" : "college";
   let cachedSessionsList = [];
 
-  // Caches for smart background sync
   let lastFoldersSyncCache = "";
   let lastFilesSyncCache = "";
 
   const MAX_STORAGE_MB = 1000;
 
-  // Salted Cryptographic Master Hash (Salt + Pin + Pepper)
-  // В исходном коде НЕТ открытого числа. Радужные таблицы бесполезны из-за уникальной соли.
-  const MASTER_SALT = "DanteZkiy_Vault_Secure_Salt_2026_";
-  const MASTER_PEPPER = "_College_Secure";
-  const MASTER_PIN_SALTED_HASH = "4438ddeb650f3e2c652e94807b48fdaada16f3a975645a4ec222c27b358ed642";
+  const MASTER_PBKDF2_SALT = "481694462dda5c58bbc003ffd85873195f82e3e57daf997594521d933ac454e1";
+  const MASTER_AES_WRAP_SALT = "f91a2c84d0e7b3159a4c6e2f8013d7b4a5e9c210f6d8a3b7";
+  const MASTER_PBKDF2_ITERATIONS = 600000;
+  const MASTER_PASSWORD_PBKDF2_HASH = "feeb38467ed7e0b27f4795dc8e40f83a9fc088ad5668f2a17681d07fa0559b02";
 
-  // Focus Trapping for Accessible Dialogs (WCAG 2.1)
+  let masterAesCryptoKey = null;
+  let currentWeeklyCodePlain = null;
+  let weeklyCodeDbCache = null;
+  let failedPinAttempts = 0;
+  let pinLockoutUntil = 0;
+
   function trapFocus(modalEl) {
     if (!modalEl) return;
     releaseFocus();
@@ -88,7 +81,6 @@
     }
   }
 
-  // Lazy Script Loader for high performance
   const loadedScriptsCache = new Map();
   function loadScript(src) {
     if (loadedScriptsCache.has(src)) return loadedScriptsCache.get(src);
@@ -110,7 +102,6 @@
     return p;
   }
 
-  // Debounce utility to prevent UI lag on search
   function debounce(func, wait = 180) {
     let timeout;
     return function(...args) {
@@ -119,7 +110,6 @@
     };
   }
 
-  // ================= 1. NATIVE BULLETPROOF STORAGE SERVICE =================
   const StorageService = {
     getHeaders(contentType = null) {
       const headers = {
@@ -140,6 +130,19 @@
       return base;
     },
 
+    async fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
+      if (typeof AbortController === "undefined") {
+        return await fetch(url, options);
+      }
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        return await fetch(url, { ...options, signal: controller.signal });
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+
     async upload(path, fileOrBlob, isJson = false) {
       const url = `${SUPABASE_CONFIG.url}/storage/v1/object/${SUPABASE_CONFIG.bucket}/${path}`;
       const contentType = isJson 
@@ -149,11 +152,15 @@
       const headers = this.getHeaders(contentType);
       headers["x-upsert"] = "true";
 
-      const res = await fetch(url, {
+      const fetchOptions = {
         method: "POST",
         headers: headers,
         body: fileOrBlob
-      });
+      };
+
+      const res = isJson
+        ? await this.fetchWithTimeout(url, fetchOptions, 8000)
+        : await fetch(url, fetchOptions);
 
       if (!res.ok) {
         const errText = await res.text();
@@ -168,11 +175,11 @@
       const prefixes = Array.isArray(paths) ? paths : [paths];
 
       try {
-        const res = await fetch(url, {
+        const res = await this.fetchWithTimeout(url, {
           method: "DELETE",
           headers: this.getHeaders("application/json"),
           body: JSON.stringify({ prefixes })
-        });
+        }, 8000);
         return res.ok;
       } catch (e) {
         console.warn("Storage remove note:", e);
@@ -183,7 +190,7 @@
     async fetchJson(path) {
       try {
         const url = this.getPublicUrl(path) + "?t=" + Date.now();
-        const res = await fetch(url, { cache: "no-store" });
+        const res = await this.fetchWithTimeout(url, { cache: "no-store" }, 6000);
         if (!res.ok) return null;
         return await res.json();
       } catch (e) {
@@ -199,7 +206,6 @@
     }
   };
 
-  // ================= TOAST NOTIFICATIONS & CUSTOM DIALOGS =================
   function showToast(message, type = "info") {
     const container = document.getElementById("toastContainer");
     if (!container) return;
@@ -349,62 +355,66 @@
     });
   }
 
-  // Override global window.alert
   window.alert = (msg) => customAlert({ message: String(msg) });
 
-  // ================= INITIALIZATION =================
   window.addEventListener("DOMContentLoaded", async () => {
     setupPinInputs();
     setupDragAndDrop();
     setupGlobalShortcuts();
     updateWeekBadge();
 
-    // Initialize device role UI based on saved preference or default
     setDeviceRoleUI(localStorage.getItem("disk_is_master_device") === "true" ? "master" : "college");
 
-    // Check if session is already saved
-    const savedPin = localStorage.getItem("disk_auth_pin");
+    const savedMasterToken = localStorage.getItem("disk_master_token");
+    const savedMasterAesJwk = localStorage.getItem("disk_master_aes_jwk");
+    const savedCollegeToken = localStorage.getItem("disk_college_token");
     const savedSessionId = localStorage.getItem("disk_session_id");
     const savedRole = localStorage.getItem("disk_device_role") || "college";
 
-    if (savedPin) {
-      const isMasterValid = await isMasterPinValid(savedPin);
-      const isWeeklyValid = await isWeeklyPinValid(savedPin);
+    localStorage.removeItem("disk_auth_pin");
 
-      if (isMasterValid || isWeeklyValid) {
-        // Enforce strict security: only genuine Master PIN can hold "master" role
-        if (savedRole === "master" && isMasterValid) {
-          currentDeviceRole = "master";
-        } else {
-          currentDeviceRole = "college";
-          localStorage.setItem("disk_device_role", "college");
-          localStorage.removeItem("disk_is_master_device");
-        }
-
-        // If it's a college session, check if it was revoked remotely
-        if (currentDeviceRole === "college" && savedSessionId) {
-          const isRevoked = await isSessionRevokedInCloud(savedSessionId);
-          if (isRevoked) {
-            localStorage.removeItem("disk_auth_pin");
-            localStorage.removeItem("disk_session_id");
-            localStorage.removeItem("disk_device_role");
-            showPinScreen();
-            customAlert({
-              title: "Доступ закрыт",
-              message: "Предыдущая сессия на этом ПК была завершена удаленно с вашего основного устройства.",
-              type: "warning"
-            });
-            startBackgroundSync();
-            return;
-          }
-        }
-        await registerCurrentSession();
-        await unlockDisk();
-      } else {
-        localStorage.removeItem("disk_auth_pin");
-        showPinScreen();
+    let masterAutoOk = false;
+    if (savedRole === "master" && savedMasterToken && savedMasterAesJwk && timingSafeEqualStr(savedMasterToken, MASTER_PASSWORD_PBKDF2_HASH)) {
+      const importedKey = await importMasterAesKeyFromJwk(savedMasterAesJwk);
+      if (importedKey) {
+        masterAesCryptoKey = importedKey;
+        currentDeviceRole = "master";
+        masterAutoOk = true;
       }
+    }
+
+    if (masterAutoOk) {
+      registerCurrentSession().catch(() => {});
+      await unlockDisk();
+    } else if (savedCollegeToken && (await isCollegeTokenValid(savedCollegeToken))) {
+      currentDeviceRole = "college";
+      localStorage.setItem("disk_device_role", "college");
+      localStorage.removeItem("disk_is_master_device");
+      localStorage.removeItem("disk_master_token");
+      localStorage.removeItem("disk_master_aes_jwk");
+
+      if (savedSessionId) {
+        const isRevoked = await isSessionRevokedInCloud(savedSessionId);
+        if (isRevoked) {
+          localStorage.removeItem("disk_college_token");
+          localStorage.removeItem("disk_session_id");
+          localStorage.removeItem("disk_device_role");
+          showPinScreen();
+          customAlert({
+            title: "Доступ закрыт",
+            message: "Предыдущая сессия на этом ПК была завершена удаленно с вашего основного устройства.",
+            type: "warning"
+          });
+          startBackgroundSync();
+          return;
+        }
+      }
+      registerCurrentSession().catch(() => {});
+      await unlockDisk();
     } else {
+      localStorage.removeItem("disk_college_token");
+      localStorage.removeItem("disk_master_token");
+      localStorage.removeItem("disk_master_aes_jwk");
       showPinScreen();
     }
 
@@ -414,7 +424,6 @@
   function startBackgroundSync() {
     if (syncIntervalId) clearInterval(syncIntervalId);
     
-    // Background sync every 30s only when tab is visible
     syncIntervalId = setInterval(async () => {
       if (isUnlocked && !document.hidden) {
         const foldersChanged = await syncFoldersFromCloud();
@@ -426,7 +435,6 @@
     }, 30000);
   }
 
-  // Immediate sync when tab becomes visible after being backgrounded
   document.addEventListener("visibilitychange", async () => {
     if (!document.hidden && isUnlocked) {
       const foldersChanged = await syncFoldersFromCloud();
@@ -443,7 +451,6 @@
     }
   }
 
-  // Global keyboard shortcuts (Escape to close any open modal)
   function setupGlobalShortcuts() {
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
@@ -471,8 +478,6 @@
     });
   }
 
-  // ================= WEEKLY PIN & AUTHENTICATION =================
-  // Pure JS Synchronous SHA-256 implementation (Fallback for file:// protocol, non-HTTPS and environments without crypto.subtle)
   function sha256Sync(ascii) {
     function rightRotate(value, amount) {
       return (value >>> amount) | (value << (32 - amount));
@@ -556,79 +561,304 @@
     return result.toLowerCase();
   }
 
-  // Private helper — NOT accessible on window
-  function getWeeklyCodeInfo() {
+  function getCurrentWeekMeta() {
     const now = new Date();
-    
-    // Strict local calendar calculation to avoid UTC+3 (MSK) night lag
     const localYear = now.getFullYear();
     const localMonth = now.getMonth();
     const localDate = now.getDate();
-    const localDay = now.getDay(); // 0 is Sun, 1 is Mon...
-    
-    // Find Monday of current calendar week in local time
+    const localDay = now.getDay();
+
     const diffToMonday = (localDay === 0 ? -6 : 1) - localDay;
     const currentMonday = new Date(localYear, localMonth, localDate + diffToMonday, 0, 0, 0, 0);
 
-    // Base epoch: Monday, Jan 5, 2026 (00:00:00 local time)
     const baseEpoch = new Date(2026, 0, 5, 0, 0, 0, 0).getTime();
     const diffWeeks = Math.max(0, Math.floor((currentMonday.getTime() - baseEpoch) / (7 * 24 * 60 * 60 * 1000)));
     const weekNum = diffWeeks + 1;
 
-    // Deterministic 4-digit PIN: 1000 - 9999
-    const code = (((weekNum * 3721 + 9482) % 9000) + 1000).toString();
-
-    // Next Monday date in Russian format
     const daysUntilNextMon = ((8 - localDay) % 7) || 7;
     const nextMonday = new Date(localYear, localMonth, localDate + daysUntilNextMon);
     const nextMonFormatted = nextMonday.toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
 
-    return { weekNum, code, nextMonFormatted };
+    return { weekNum, nextMonFormatted };
+  }
+
+  function getWeeklyCodeInfo() {
+    const meta = getCurrentWeekMeta();
+    return {
+      weekNum: meta.weekNum,
+      code: currentWeeklyCodePlain || "",
+      nextMonFormatted: meta.nextMonFormatted
+    };
   }
 
   function updateWeekBadge() {
     const badge = document.getElementById("pinWeekBadge");
     if (!badge) return;
-    const info = getWeeklyCodeInfo();
+    const info = getCurrentWeekMeta();
     badge.innerText = `НЕДЕЛЯ ${info.weekNum} • ДО ${info.nextMonFormatted.toUpperCase()}`;
   }
 
-  async function sha256Hex(str) {
-    try {
-      if (window.crypto && crypto.subtle && window.TextEncoder) {
-        const buffer = new TextEncoder().encode(str);
-        const hashBuffer = await crypto.subtle.digest("SHA-256", buffer);
-        const hashArray = Array.from(new Uint8Array(hashBuffer));
-        return hashArray.map(b => ("0" + b.toString(16)).slice(-2)).join("");
-      }
-    } catch (e) {
-      console.warn("crypto.subtle fallback to sha256Sync:", e);
+  function timingSafeEqualStr(a, b) {
+    if (typeof a !== "string" || typeof b !== "string") return false;
+    if (a.length !== b.length) return false;
+    let diff = 0;
+    for (let i = 0; i < a.length; i++) {
+      diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
     }
-    // Reliable fallback for file:// protocol, local execution and older browsers
-    return sha256Sync(str);
+    return diff === 0;
   }
 
-  async function isMasterPinValid(inputPin) {
-    if (!inputPin) return false;
-    const trimmed = inputPin.toString().trim();
-    const saltedString = MASTER_SALT + trimmed + MASTER_PEPPER;
-    const computedSaltedHash = await sha256Hex(saltedString);
-    return computedSaltedHash && computedSaltedHash === MASTER_PIN_SALTED_HASH;
+  function bytesToHex(bytes) {
+    return Array.from(bytes).map(b => ("0" + b.toString(16)).slice(-2)).join("");
+  }
+
+  function bytesToBase64(bytes) {
+    let bin = "";
+    for (let i = 0; i < bytes.length; i++) {
+      bin += String.fromCharCode(bytes[i]);
+    }
+    return btoa(bin);
+  }
+
+  function base64ToBytes(b64) {
+    const bin = atob(b64);
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) {
+      arr[i] = bin.charCodeAt(i);
+    }
+    return arr;
+  }
+
+  async function derivePbkdf2HashHex(secret, saltStr, iterations = MASTER_PBKDF2_ITERATIONS) {
+    if (!secret || !saltStr || !window.crypto || !crypto.subtle || !window.TextEncoder) {
+      return null;
+    }
+    const enc = new TextEncoder();
+    const keyMaterial = await crypto.subtle.importKey(
+      "raw",
+      enc.encode(secret),
+      "PBKDF2",
+      false,
+      ["deriveBits"]
+    );
+    const derivedBits = await crypto.subtle.deriveBits(
+      {
+        name: "PBKDF2",
+        salt: enc.encode(saltStr),
+        iterations: iterations,
+        hash: "SHA-256"
+      },
+      keyMaterial,
+      256
+    );
+    return bytesToHex(new Uint8Array(derivedBits));
+  }
+
+  async function deriveMasterHashHex(password) {
+    return await derivePbkdf2HashHex(password, MASTER_PBKDF2_SALT, MASTER_PBKDF2_ITERATIONS);
+  }
+
+  async function deriveMasterAesKey(password) {
+    if (!password || !window.crypto || !crypto.subtle || !window.TextEncoder) {
+      return null;
+    }
+    const enc = new TextEncoder();
+    const keyMaterial = await crypto.subtle.importKey(
+      "raw",
+      enc.encode(password),
+      "PBKDF2",
+      false,
+      ["deriveKey"]
+    );
+    return await crypto.subtle.deriveKey(
+      {
+        name: "PBKDF2",
+        salt: enc.encode(MASTER_AES_WRAP_SALT),
+        iterations: MASTER_PBKDF2_ITERATIONS,
+        hash: "SHA-256"
+      },
+      keyMaterial,
+      { name: "AES-GCM", length: 256 },
+      true,
+      ["encrypt", "decrypt"]
+    );
+  }
+
+  async function exportMasterAesKeyToJwk(aesKey) {
+    if (!aesKey || !window.crypto || !crypto.subtle) return null;
+    try {
+      return JSON.stringify(await crypto.subtle.exportKey("jwk", aesKey));
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async function importMasterAesKeyFromJwk(jwkStr) {
+    if (!jwkStr || !window.crypto || !crypto.subtle) return null;
+    try {
+      const jwk = JSON.parse(jwkStr);
+      return await crypto.subtle.importKey(
+        "jwk",
+        jwk,
+        { name: "AES-GCM" },
+        true,
+        ["encrypt", "decrypt"]
+      );
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async function encryptWeeklyCodeForMaster(code, weekNum, aesKey) {
+    const enc = new TextEncoder();
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const plaintext = enc.encode(JSON.stringify({ code, weekNum }));
+    const cipherBuf = await crypto.subtle.encrypt(
+      { name: "AES-GCM", iv },
+      aesKey,
+      plaintext
+    );
+    return {
+      iv: bytesToBase64(iv),
+      ciphertext: bytesToBase64(new Uint8Array(cipherBuf))
+    };
+  }
+
+  async function decryptWeeklyCodeForMaster(encryptedObj, aesKey) {
+    if (!encryptedObj || !encryptedObj.iv || !encryptedObj.ciphertext || !aesKey) {
+      return null;
+    }
+    try {
+      const iv = base64ToBytes(encryptedObj.iv);
+      const data = base64ToBytes(encryptedObj.ciphertext);
+      const plainBuf = await crypto.subtle.decrypt(
+        { name: "AES-GCM", iv },
+        aesKey,
+        data
+      );
+      const dec = new TextDecoder().decode(plainBuf);
+      return JSON.parse(dec);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function generateRandom8DigitCode() {
+    const max = 100000000;
+    const limit = Math.floor(0x100000000 / max) * max;
+    const arr = new Uint32Array(1);
+    let rand = 0;
+    do {
+      crypto.getRandomValues(arr);
+      rand = arr[0];
+    } while (rand >= limit);
+    return String(rand % max).padStart(8, "0");
+  }
+
+  async function ensureMasterWeeklyCode(forceRotate = false) {
+    if (currentDeviceRole !== "master" || !masterAesCryptoKey) return null;
+    const { weekNum } = getCurrentWeekMeta();
+
+    try {
+      const db = forceRotate ? null : await StorageService.fetchJson(WEEKLY_CODE_STORAGE_PATH);
+      if (db && db.weekNum === weekNum && db.encryptedForMaster && db.verifierHash) {
+        const decrypted = await decryptWeeklyCodeForMaster(db.encryptedForMaster, masterAesCryptoKey);
+        if (decrypted && decrypted.weekNum === weekNum && /^\d{8}$/.test(String(decrypted.code))) {
+          currentWeeklyCodePlain = String(decrypted.code);
+          weeklyCodeDbCache = db;
+          return currentWeeklyCodePlain;
+        }
+      }
+
+      const newCode = generateRandom8DigitCode();
+      const saltBytes = crypto.getRandomValues(new Uint8Array(16));
+      const saltHex = bytesToHex(saltBytes);
+      const verifierHash = await derivePbkdf2HashHex(newCode, saltHex, MASTER_PBKDF2_ITERATIONS);
+      const encryptedForMaster = await encryptWeeklyCodeForMaster(newCode, weekNum, masterAesCryptoKey);
+
+      const payload = {
+        weekNum,
+        salt: saltHex,
+        iterations: MASTER_PBKDF2_ITERATIONS,
+        verifierHash,
+        encryptedForMaster,
+        updatedAt: Date.now()
+      };
+
+      await StorageService.saveJson(WEEKLY_CODE_STORAGE_PATH, payload);
+      currentWeeklyCodePlain = newCode;
+      weeklyCodeDbCache = payload;
+      return newCode;
+    } catch (e) {
+      console.warn("ensureMasterWeeklyCode error:", e);
+      return currentWeeklyCodePlain;
+    }
+  }
+
+  async function rotateWeeklyCode() {
+    if (currentDeviceRole !== "master") return;
+    const btn = document.getElementById("btnRotateWeeklyCode");
+    const origHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Генерация...</span>`;
+      initIcons(btn);
+    }
+    try {
+      const newCode = await ensureMasterWeeklyCode(true);
+      if (newCode) {
+        isWeeklyCodeRevealed = true;
+        updateWeeklyCodeUIElements();
+        showToast("Сгенерирован новый 8-значный код доступа", "success");
+      } else {
+        showToast("Не удалось обновить недельный код", "error");
+      }
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+        initIcons(btn);
+      }
+    }
+  }
+
+  async function isMasterPinValid(inputPassword) {
+    if (!inputPassword) return false;
+    const derivedHash = await deriveMasterHashHex(String(inputPassword));
+    return timingSafeEqualStr(derivedHash, MASTER_PASSWORD_PBKDF2_HASH);
   }
 
   async function isWeeklyPinValid(inputPin) {
-    if (!inputPin) return false;
+    if (!inputPin) return { ok: false, reason: "invalid" };
     const trimmed = inputPin.toString().trim();
-    const { code } = getWeeklyCodeInfo();
-    return trimmed === code;
+    if (!/^\d{8}$/.test(trimmed)) return { ok: false, reason: "invalid" };
+
+    const { weekNum } = getCurrentWeekMeta();
+    const db = await StorageService.fetchJson(WEEKLY_CODE_STORAGE_PATH);
+    if (!db || db.weekNum !== weekNum || !db.salt || !db.verifierHash) {
+      return { ok: false, reason: "not_issued" };
+    }
+
+    const iterations = Number(db.iterations) || MASTER_PBKDF2_ITERATIONS;
+    const computedHash = await derivePbkdf2HashHex(trimmed, db.salt, iterations);
+    if (!computedHash || !timingSafeEqualStr(computedHash, db.verifierHash)) {
+      return { ok: false, reason: "invalid" };
+    }
+    return { ok: true, verifierHash: computedHash, weekNum };
   }
 
-  // Private PIN verification function — NOT accessible on window
-  async function isPinValid(inputPin) {
-    if (!inputPin) return false;
-    if (await isWeeklyPinValid(inputPin)) return true;
-    if (await isMasterPinValid(inputPin)) return true;
-    return false;
+  async function isCollegeTokenValid(tokenStr) {
+    if (!tokenStr) return false;
+    try {
+      const parsed = JSON.parse(tokenStr);
+      const { weekNum } = getCurrentWeekMeta();
+      if (!parsed || parsed.weekNum !== weekNum || !parsed.verifierHash) return false;
+      const db = await StorageService.fetchJson(WEEKLY_CODE_STORAGE_PATH);
+      if (!db || db.weekNum !== weekNum || !db.verifierHash) return false;
+      return timingSafeEqualStr(parsed.verifierHash, db.verifierHash);
+    } catch (e) {
+      return false;
+    }
   }
 
   function showPinScreen() {
@@ -637,17 +867,19 @@
     document.getElementById("mainApp")?.classList.add("hidden");
     clearPinInputs();
     setTimeout(() => {
-      document.getElementById("pin0")?.focus();
+      if (selectedLoginRole === "master") {
+        document.getElementById("masterPasswordInput")?.focus();
+      } else {
+        document.getElementById("pin0")?.focus();
+      }
     }, 100);
   }
 
-  // Private unlock function — NOT accessible on window
   async function unlockDisk() {
     isUnlocked = true;
     document.getElementById("pinScreen")?.classList.add("hidden");
     document.getElementById("mainApp")?.classList.remove("hidden");
     
-    // Toggle devices manager & weekly code widget strictly for master device
     const devicesBtn = document.getElementById("devicesManagerBtn");
     const weeklyCodeWidget = document.getElementById("masterWeeklyCodeWidget");
 
@@ -657,6 +889,7 @@
 
       weeklyCodeWidget?.classList.remove("hidden");
       weeklyCodeWidget?.classList.add("inline-flex");
+      await ensureMasterWeeklyCode(false);
       checkAndNotifyWeeklyCodeOnMaster();
     } else {
       devicesBtn?.classList.add("hidden");
@@ -668,7 +901,6 @@
 
     initIcons();
 
-    // Only load data after private authentication succeeds
     await syncFoldersFromCloud();
     await syncFilesFromCloud();
     updateZipButtonVisibility();
@@ -679,6 +911,12 @@
 
   function handleLock() {
     localStorage.removeItem("disk_auth_pin");
+    localStorage.removeItem("disk_college_token");
+    localStorage.removeItem("disk_master_token");
+    localStorage.removeItem("disk_master_aes_jwk");
+    masterAesCryptoKey = null;
+    currentWeeklyCodePlain = null;
+    weeklyCodeDbCache = null;
     isUnlocked = false;
     if (syncIntervalId) {
       clearInterval(syncIntervalId);
@@ -709,14 +947,8 @@
 
   function togglePinVisibility() {
     isPinMasked = !isPinMasked;
-    const inputs = [
-      document.getElementById("pin0"),
-      document.getElementById("pin1"),
-      document.getElementById("pin2"),
-      document.getElementById("pin3")
-    ];
-
-    inputs.forEach(input => {
+    for (let i = 0; i < 8; i++) {
+      const input = document.getElementById(`pin${i}`);
       if (input) {
         input.type = isPinMasked ? "password" : "text";
         if (isPinMasked) {
@@ -725,7 +957,7 @@
           input.classList.remove("pin-masked");
         }
       }
-    });
+    }
 
     const eyeIcon = document.getElementById("pinEyeIcon");
     if (eyeIcon) {
@@ -734,13 +966,24 @@
     }
   }
 
+  function toggleMasterPasswordVisibility() {
+    isMasterPasswordMasked = !isMasterPasswordMasked;
+    const input = document.getElementById("masterPasswordInput");
+    if (input) {
+      input.type = isMasterPasswordMasked ? "password" : "text";
+    }
+    const eyeIcon = document.getElementById("masterEyeIcon");
+    if (eyeIcon) {
+      eyeIcon.setAttribute("data-lucide", isMasterPasswordMasked ? "eye" : "eye-off");
+      initIcons(eyeIcon.parentElement);
+    }
+  }
+
   function setupPinInputs() {
-    const inputs = [
-      document.getElementById("pin0"),
-      document.getElementById("pin1"),
-      document.getElementById("pin2"),
-      document.getElementById("pin3")
-    ];
+    const inputs = [];
+    for (let i = 0; i < 8; i++) {
+      inputs.push(document.getElementById(`pin${i}`));
+    }
 
     inputs.forEach((input, index) => {
       if (!input) return;
@@ -752,15 +995,20 @@
         e.target.value = val ? val[val.length - 1] : "";
 
         if (val && index < inputs.length - 1) {
-          inputs[index + 1].focus();
+          inputs[index + 1]?.focus();
+        } else if (val && index === inputs.length - 1) {
+          const full = inputs.map(inp => inp?.value || "").join("");
+          if (full.length === 8) {
+            setTimeout(() => handlePinSubmit(), 60);
+          }
         }
       });
 
       input.addEventListener("keydown", (e) => {
         if (e.key === "Backspace" || e.keyCode === 8) {
           if (!input.value && index > 0) {
-            inputs[index - 1].focus();
-            inputs[index - 1].value = "";
+            inputs[index - 1]?.focus();
+            if (inputs[index - 1]) inputs[index - 1].value = "";
             e.preventDefault();
           }
         } else if (e.key === "Enter") {
@@ -769,11 +1017,10 @@
         }
       });
 
-      // Android Gboard / virtual keyboard Backspace support (handles keyCode 229)
       input.addEventListener("beforeinput", (e) => {
         if (e.inputType === "deleteContentBackward" && !input.value && index > 0) {
-          inputs[index - 1].focus();
-          inputs[index - 1].value = "";
+          inputs[index - 1]?.focus();
+          if (inputs[index - 1]) inputs[index - 1].value = "";
           e.preventDefault();
         }
       });
@@ -783,37 +1030,113 @@
         document.getElementById("pinError")?.classList.add("hidden");
         const paste = (e.clipboardData || window.clipboardData).getData("text").replace(/[^0-9]/g, "");
         if (paste.length > 0) {
-          for (let i = 0; i < 4; i++) {
-            if (i < paste.length) {
+          for (let i = 0; i < 8; i++) {
+            if (i < paste.length && inputs[i]) {
               inputs[i].value = paste[i];
             }
           }
-          if (paste.length >= 4) {
-            inputs[3].focus();
+          if (paste.length >= 8) {
+            inputs[7]?.focus();
+            setTimeout(() => handlePinSubmit(), 60);
           } else {
-            inputs[Math.min(3, paste.length)].focus();
+            inputs[Math.min(7, paste.length)]?.focus();
           }
         }
       });
     });
+
+    const form = document.getElementById("pinForm");
+    if (form && !form.dataset.bound) {
+      form.dataset.bound = "1";
+      form.addEventListener("submit", (e) => {
+        if (e && typeof e.preventDefault === "function") e.preventDefault();
+        handlePinSubmit(e);
+      });
+    }
+
+    const toggleBtn = document.getElementById("btnTogglePinVisibility");
+    if (toggleBtn && !toggleBtn.dataset.bound) {
+      toggleBtn.dataset.bound = "1";
+      toggleBtn.addEventListener("click", (e) => {
+        if (e && typeof e.preventDefault === "function") e.preventDefault();
+        togglePinVisibility();
+      });
+    }
+
+    const masterInput = document.getElementById("masterPasswordInput");
+    if (masterInput && !masterInput.dataset.bound) {
+      masterInput.dataset.bound = "1";
+      masterInput.addEventListener("input", () => {
+        document.getElementById("pinError")?.classList.add("hidden");
+      });
+      masterInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          handlePinSubmit(e);
+        }
+      });
+    }
+
+    const toggleMasterBtn = document.getElementById("btnToggleMasterVisibility");
+    if (toggleMasterBtn && !toggleMasterBtn.dataset.bound) {
+      toggleMasterBtn.dataset.bound = "1";
+      toggleMasterBtn.addEventListener("click", (e) => {
+        if (e && typeof e.preventDefault === "function") e.preventDefault();
+        toggleMasterPasswordVisibility();
+      });
+    }
   }
 
   function clearPinInputs() {
-    ["pin0", "pin1", "pin2", "pin3"].forEach(id => {
-      const el = document.getElementById(id);
+    for (let i = 0; i < 8; i++) {
+      const el = document.getElementById(`pin${i}`);
       if (el) el.value = "";
-    });
+    }
+    const masterInput = document.getElementById("masterPasswordInput");
+    if (masterInput) masterInput.value = "";
   }
 
   function handlePinSubmit(e) {
-    if (e) e.preventDefault();
-    const inputs = ["pin0", "pin1", "pin2", "pin3"].map(id => document.getElementById(id)?.value || "");
+    if (e && typeof e.preventDefault === "function") e.preventDefault();
+    const errorEl = document.getElementById("pinError");
+
+    if (Date.now() < pinLockoutUntil) {
+      const waitSec = Math.ceil((pinLockoutUntil - Date.now()) / 1000);
+      if (errorEl) {
+        errorEl.innerText = `Слишком много попыток. Повторите через ${waitSec} сек.`;
+        errorEl.classList.remove("hidden");
+      }
+      return;
+    }
+
+    if (selectedLoginRole === "master") {
+      const masterInput = document.getElementById("masterPasswordInput");
+      const masterVal = masterInput ? masterInput.value : "";
+      if (!masterVal) {
+        if (errorEl) {
+          errorEl.innerText = "Пожалуйста, введите мастер-пароль.";
+          errorEl.classList.remove("hidden");
+        }
+        if (masterInput) {
+          masterInput.classList.add("border-red-500");
+          setTimeout(() => masterInput.classList.remove("border-red-500"), 600);
+          masterInput.focus();
+        }
+        return;
+      }
+      processPinAttempt(masterVal);
+      return;
+    }
+
+    const inputs = [];
+    for (let i = 0; i < 8; i++) {
+      inputs.push(document.getElementById(`pin${i}`)?.value || "");
+    }
     const fullPin = inputs.join("");
 
-    if (fullPin.length < 4) {
-      const errorEl = document.getElementById("pinError");
+    if (fullPin.length < 8) {
       if (errorEl) {
-        errorEl.innerText = "Пожалуйста, введите все 4 цифры кода доступа.";
+        errorEl.innerText = "Пожалуйста, введите все 8 цифр кода доступа.";
         errorEl.classList.remove("hidden");
       }
       const container = document.getElementById("pinInputsContainer");
@@ -831,12 +1154,18 @@
     processPinAttempt(fullPin);
   }
 
-  async function processPinAttempt(pin) {
+  async function processPinAttempt(secret) {
     if (isAuthenticating) return;
     isAuthenticating = true;
 
     const submitBtn = document.getElementById("pinSubmitBtn");
-    const originalBtnHtml = submitBtn ? submitBtn.innerHTML : "";
+    if (submitBtn && !submitBtn.dataset.origHtml) {
+      submitBtn.dataset.origHtml = submitBtn.innerHTML;
+    }
+    const originalBtnHtml = (submitBtn && submitBtn.dataset.origHtml)
+      ? submitBtn.dataset.origHtml
+      : `<i data-lucide="key" class="w-4 h-4"></i><span>Открыть хранилище</span>`;
+
     if (submitBtn) {
       submitBtn.disabled = true;
       submitBtn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white mr-2 inline"></i><span>Проверка доступа...</span>`;
@@ -846,59 +1175,102 @@
       const errorEl = document.getElementById("pinError");
       const rememberCheckbox = document.getElementById("rememberPinCheckbox");
 
-      const isMasterPin = await isMasterPinValid(pin);
-      const isWeeklyPin = await isWeeklyPinValid(pin);
-
-      if (!isMasterPin && !isWeeklyPin) {
-        if (errorEl) {
-          errorEl.innerText = "Неверный код доступа! Попробуйте снова.";
-          errorEl.classList.remove("hidden");
-        }
-        const container = document.getElementById("pinInputsContainer");
-        if (container) {
-          container.classList.add("border-red-500");
-          setTimeout(() => container.classList.remove("border-red-500"), 600);
-        }
-        clearPinInputs();
-        document.getElementById("pin0")?.focus();
-        return;
-      }
-
-      // Check role enforcement
       if (selectedLoginRole === "master") {
-        if (!isMasterPin) {
-          // Weekly PIN used with Master mode selected
+        const derivedHash = await deriveMasterHashHex(String(secret));
+        if (!timingSafeEqualStr(derivedHash, MASTER_PASSWORD_PBKDF2_HASH)) {
+          failedPinAttempts++;
+          if (failedPinAttempts >= 5) {
+            pinLockoutUntil = Date.now() + 30000;
+          }
           if (errorEl) {
-            errorEl.innerText = "Еженедельный код предназначен для режима «ПК в колледже». Для Основного ПК требуется постоянный Мастер-код.";
+            errorEl.innerText = "Неверный мастер-пароль! Попробуйте снова.";
             errorEl.classList.remove("hidden");
           }
-          showToast("Для Основного ПК требуется Мастер-код", "warning");
+          const masterInput = document.getElementById("masterPasswordInput");
+          if (masterInput) {
+            masterInput.classList.add("border-red-500");
+            setTimeout(() => masterInput.classList.remove("border-red-500"), 600);
+          }
+          clearPinInputs();
+          masterInput?.focus();
+          return;
+        }
+
+        failedPinAttempts = 0;
+        pinLockoutUntil = 0;
+        masterAesCryptoKey = await deriveMasterAesKey(String(secret));
+        currentDeviceRole = "master";
+        localStorage.setItem("disk_is_master_device", "true");
+        localStorage.setItem("disk_device_role", "master");
+        localStorage.removeItem("disk_auth_pin");
+        localStorage.removeItem("disk_college_token");
+
+        if (rememberCheckbox && rememberCheckbox.checked && derivedHash) {
+          localStorage.setItem("disk_master_token", derivedHash);
+          const jwkStr = await exportMasterAesKeyToJwk(masterAesCryptoKey);
+          if (jwkStr) {
+            localStorage.setItem("disk_master_aes_jwk", jwkStr);
+          }
+        } else {
+          localStorage.removeItem("disk_master_token");
+          localStorage.removeItem("disk_master_aes_jwk");
+        }
+      } else {
+        const check = await isWeeklyPinValid(secret);
+        if (!check.ok) {
+          if (check.reason === "not_issued") {
+            if (errorEl) {
+              errorEl.innerText = "Код на эту неделю ещё не сгенерирован. Войдите сначала с «Основного ПК», чтобы активировать код.";
+              errorEl.classList.remove("hidden");
+            }
+          } else {
+            failedPinAttempts++;
+            if (failedPinAttempts >= 5) {
+              pinLockoutUntil = Date.now() + 30000;
+            }
+            if (errorEl) {
+              errorEl.innerText = "Неверный код доступа! Попробуйте снова.";
+              errorEl.classList.remove("hidden");
+            }
+          }
+          const container = document.getElementById("pinInputsContainer");
+          if (container) {
+            container.classList.add("border-red-500");
+            setTimeout(() => container.classList.remove("border-red-500"), 600);
+          }
           clearPinInputs();
           document.getElementById("pin0")?.focus();
           return;
         }
-        currentDeviceRole = "master";
-        localStorage.setItem("disk_is_master_device", "true");
-      } else {
+
+        failedPinAttempts = 0;
+        pinLockoutUntil = 0;
         currentDeviceRole = "college";
         localStorage.removeItem("disk_is_master_device");
-      }
-
-      localStorage.setItem("disk_device_role", currentDeviceRole);
-
-      if (rememberCheckbox && rememberCheckbox.checked) {
-        localStorage.setItem("disk_auth_pin", pin);
-      } else {
+        localStorage.removeItem("disk_master_token");
+        localStorage.removeItem("disk_master_aes_jwk");
         localStorage.removeItem("disk_auth_pin");
+        localStorage.setItem("disk_device_role", "college");
+
+        if (rememberCheckbox && rememberCheckbox.checked) {
+          localStorage.setItem("disk_college_token", JSON.stringify({
+            weekNum: check.weekNum,
+            verifierHash: check.verifierHash
+          }));
+        } else {
+          localStorage.removeItem("disk_college_token");
+        }
       }
 
       errorEl?.classList.add("hidden");
 
-      // Register session in cloud registry
-      await registerCurrentSession();
+      registerCurrentSession().catch(() => {});
 
       await unlockDisk();
       showToast(currentDeviceRole === "master" ? "Вход выполнен: Основное устройство (Владелец)" : "Вход выполнен: ПК в колледже (Учебная сессия)", "success");
+    } catch (err) {
+      console.error("Auth error:", err);
+      showToast("Ошибка при проверке доступа", "error");
     } finally {
       if (submitBtn) {
         submitBtn.disabled = false;
@@ -909,7 +1281,6 @@
     }
   }
 
-  // ================= SUBJECTS (FOLDERS) MANAGEMENT =================
   function normalizeFolders(list) {
     if (!Array.isArray(list)) return [];
     return list.map(f => ({
@@ -934,7 +1305,6 @@
   async function syncFoldersFromCloud() {
     const data = await StorageService.fetchJson("folders_db.json");
     
-    // Strict safety check: If network hiccup, do not corrupt local or cloud data
     if (data === null || data === undefined) {
       return false;
     }
@@ -1207,7 +1577,6 @@
     }
   }
 
-  // Subject Modals
   function openCreateSubjectModal() {
     const modal = document.getElementById("createSubjectModal");
     const input = document.getElementById("newSubjectNameInput");
@@ -1354,7 +1723,6 @@
     showToast(`Предмет «${folder.name}» удалён`, "info");
   }
 
-  // ================= SUBFOLDERS MANAGEMENT =================
   function openCreateSubfolderModal(targetSubjectId = null) {
     const subjId = targetSubjectId || (currentSubjectId !== "ALL" ? currentSubjectId : null);
     if (!subjId) {
@@ -1527,7 +1895,6 @@
     showToast(`Папка «${sub.name}» удалена`, "info");
   }
 
-  // ================= MOVE FILE TO SUBFOLDER/SUBJECT =================
   function openMoveFileModal(fileId) {
     const file = filesDb.find(f => f.id === fileId);
     if (!file) return;
@@ -1616,7 +1983,6 @@
     }
   }
 
-  // ================= FILES MANAGEMENT & SORTING =================
   async function syncFilesFromCloud() {
     const data = await StorageService.fetchJson("cloud_index.json");
     if (data === null || data === undefined) {
@@ -1752,7 +2118,7 @@
       if (currentSortMode === "date_asc") {
         return (a.id || "").localeCompare(b.id || "");
       }
-      // default: date_desc (newest first)
+
       return (b.id || "").localeCompare(a.id || "");
     });
   }
@@ -1810,13 +2176,11 @@
 
     updateStorageMetrics();
 
-    // Sync sort dropdown if present
     const sortSelect = document.getElementById("fileSortSelect");
     if (sortSelect && sortSelect.value !== currentSortMode) {
       sortSelect.value = currentSortMode;
     }
 
-    // CASE 1: Inside a Subfolder (e.g. "1 практическая")
     if (currentSubjectId !== "ALL" && currentSubfolderId) {
       const folder = foldersDb.find(f => f.id === currentSubjectId);
       const sub = folder?.subfolders?.find(s => s.id === currentSubfolderId);
@@ -1912,12 +2276,10 @@
       return;
     }
 
-    // CASE 2: Inside a Subject Root (`currentSubjectId !== "ALL"` and `currentSubfolderId === null`)
     if (currentSubjectId !== "ALL") {
       const folder = foldersDb.find(f => f.id === currentSubjectId);
       const subfolders = (folder && folder.subfolders) || [];
 
-      // If user is searching, search all files in this subject
       if (searchQuery) {
         let searchedFiles = filesDb.filter(f => f.folderId === currentSubjectId && f.name.toLowerCase().includes(searchQuery));
         searchedFiles = sortFileList(searchedFiles);
@@ -1945,7 +2307,6 @@
         return;
       }
 
-      // Normal display in Subject Root: Subfolders + Root files
       const rootFiles = sortFileList(filesDb.filter(f => f.folderId === currentSubjectId && (!f.subfolderId || f.subfolderId === null)));
       const hasSubfolders = subfolders.length > 0;
       const hasRootFiles = rootFiles.length > 0;
@@ -1984,7 +2345,6 @@
 
       let html = "";
 
-      // 1. Subfolders Section
       if (hasSubfolders) {
         html += `
           <div class="mb-6">
@@ -2009,7 +2369,6 @@
         `;
       }
 
-      // 2. Root Files Section
       if (hasRootFiles) {
         html += `
           <div>
@@ -2043,7 +2402,6 @@
       return;
     }
 
-    // CASE 3: "ALL" View
     let filtered = [...filesDb];
     if (searchQuery) {
       filtered = filtered.filter(f => f.name.toLowerCase().includes(searchQuery));
@@ -2229,7 +2587,6 @@
     if (totalFilesText) totalFilesText.innerText = formatFilesCount(filesDb.length);
   }
 
-  // ================= UPLOAD LOGIC =================
   function triggerFileInput() {
     document.getElementById("filePickerInput")?.click();
   }
@@ -2438,7 +2795,6 @@
         continue;
       }
 
-      // Safe robust extension parsing: handles Cyrillic & no-extension files gracefully
       const lastDot = file.name.lastIndexOf('.');
       const rawExt = lastDot > 0 ? file.name.slice(lastDot + 1) : '';
       const cleanExt = rawExt.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -2471,7 +2827,7 @@
         currentTotalBytes += sizeBytes;
         filesDb.unshift(fileEntry);
         successCount++;
-        // Immediately persist index after each file so partial uploads are never orphaned/lost
+
         await saveFilesToCloud();
       } catch (err) {
         console.error("Upload failed for file:", file.name, err);
@@ -2508,7 +2864,6 @@
     }
   }
 
-  // ================= DOWNLOAD & ZIP (WITH BATCH CONCURRENCY) =================
   async function downloadFile(fileId) {
     const file = filesDb.find(f => f.id === fileId);
     if (!file || !file.url) return;
@@ -2593,7 +2948,6 @@
       btn.disabled = true;
     }
 
-    // Lazy load JSZip and FileSaver on demand
     if (typeof JSZip === "undefined" || !window.saveAs) {
       if (btnText) btnText.innerText = "Загрузка архиватора...";
       try {
@@ -2618,7 +2972,6 @@
       let completedCount = 0;
       const totalCount = targetFiles.length;
 
-      // Parallel download worker pool (concurrency: 4)
       const CONCURRENCY = 4;
       let currentIndex = 0;
 
@@ -2707,7 +3060,6 @@
     }
   }
 
-  // ================= DELETE FILE =================
   async function deleteFile(fileId) {
     const file = filesDb.find(f => f.id === fileId);
     if (!file) return;
@@ -2737,7 +3089,6 @@
     showToast(`Файл «${file.name}» удалён`, "info");
   }
 
-  // ================= FILE PREVIEW & SANITIZATION =================
   function sanitizeHtml(dirtyHtml) {
     const parser = new DOMParser();
     const doc = parser.parseFromString(dirtyHtml || "", "text/html");
@@ -2753,7 +3104,7 @@
     const allowedAttrs = new Set(["class", "style", "title", "alt", "src", "width", "height", "colspan", "rowspan"]);
 
     function cleanNode(node) {
-      if (node.nodeType === 3) return; // Text node
+      if (node.nodeType === 3) return;
       if (node.nodeType !== 1) {
         node.remove();
         return;
@@ -2773,7 +3124,6 @@
         }
       }
 
-      // Filter attributes
       Array.from(node.attributes).forEach(attr => {
         const name = attr.name.toLowerCase();
         const val = attr.value.trim().toLowerCase();
@@ -2838,7 +3188,7 @@
     initIcons();
 
     try {
-      // 1. IMAGES
+
       if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'].includes(ext)) {
         bodyEl.innerHTML = `
           <div class="max-h-[75vh] flex items-center justify-center p-2">
@@ -2848,7 +3198,6 @@
         return;
       }
 
-      // 2. VIDEO (WITH PLAYINLINE FOR IOS SAFARI)
       if (['mp4', 'webm', 'mov', 'mkv', 'avi'].includes(ext)) {
         bodyEl.innerHTML = `
           <div class="w-full max-w-3xl flex flex-col items-center space-y-3">
@@ -2864,7 +3213,6 @@
         return;
       }
 
-      // 3. AUDIO (NATIVE HTML5 PLAYER)
       if (['mp3', 'wav', 'ogg', 'm4a', 'flac', 'aac'].includes(ext)) {
         bodyEl.innerHTML = `
           <div class="w-full max-w-lg p-6 bg-[#141414] border border-[#262626] rounded-2xl flex flex-col items-center space-y-4 shadow-xl">
@@ -2887,7 +3235,6 @@
         return;
       }
 
-      // 4. PDF
       if (ext === 'pdf') {
         bodyEl.innerHTML = `
           <div class="w-full flex flex-col items-center space-y-2">
@@ -2904,7 +3251,6 @@
         return;
       }
 
-      // 5. DOCX (WITH LAZY LOADED MAMMOTH)
       if (ext === 'docx') {
         if (typeof mammoth === "undefined") {
           bodyEl.innerHTML = `<div class="text-xs text-[#a3a3a3] flex items-center space-x-2"><i data-lucide="loader-2" class="w-4 h-4 animate-spin text-[#f87171] mr-2 inline"></i><span>Загрузка модуля документов Word...</span></div>`;
@@ -2923,7 +3269,6 @@
         return;
       }
 
-      // 5. TEXT / CODE
       if (['txt', 'py', 'js', 'html', 'css', 'json', 'sql', 'md', 'ts', 'csv'].includes(ext)) {
         const resp = await fetch(file.url);
         let text = await resp.text();
@@ -2940,7 +3285,6 @@
         return;
       }
 
-      // Fallback
       bodyEl.innerHTML = `
         <div class="text-center py-10 space-y-3">
           <div class="w-14 h-14 mx-auto rounded-xl bg-[#850000]/15 text-[#f87171] border border-[#850000]/30 flex items-center justify-center text-xl">
@@ -2983,8 +3327,6 @@
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&#039;");
   }
-
-  // ================= 8. ACTIVE SESSIONS & DEVICE MANAGEMENT =================
 
   function detectDeviceInfo() {
     const ua = navigator.userAgent || "";
@@ -3031,6 +3373,14 @@
     const btnMaster = document.getElementById("btnRoleMaster");
     const badge = document.getElementById("deviceTypeBadge");
     const desc = document.getElementById("deviceRoleDescription");
+    const pinInputsContainer = document.getElementById("pinInputsContainer");
+    const masterContainer = document.getElementById("masterPasswordContainer");
+    const pinScreenTitle = document.getElementById("pinScreenTitle");
+    const pinWeekBadge = document.getElementById("pinWeekBadge");
+    const pinError = document.getElementById("pinError");
+    const pinScreen = document.getElementById("pinScreen");
+
+    pinError?.classList.add("hidden");
 
     if (role === "master") {
       btnMaster?.classList.remove("border-[#282828]", "bg-[#181818]", "text-[#a3a3a3]");
@@ -3041,12 +3391,24 @@
       btnCollege?.classList.add("border-[#282828]", "bg-[#181818]", "text-[#a3a3a3]");
       btnCollege?.setAttribute("aria-pressed", "false");
 
+      pinInputsContainer?.classList.add("hidden");
+      pinInputsContainer?.classList.remove("flex");
+      masterContainer?.classList.remove("hidden");
+      masterContainer?.classList.add("flex");
+      pinWeekBadge?.classList.add("hidden");
+
+      if (pinScreenTitle) {
+        pinScreenTitle.innerText = "Введите мастер-пароль";
+      }
       if (badge) {
         badge.innerText = "ВЛАДЕЛЕЦ / МАСТЕР";
         badge.className = "text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-[#850000]/25 text-[#f87171] border border-[#850000]/50";
       }
       if (desc) {
-        desc.innerText = "Режим администратора: требует постоянный мастер-код. Позволяет управлять сессиями и удаленно отключать компьютеры в колледже.";
+        desc.innerText = "Режим администратора: требует постоянный мастер-пароль. Позволяет управлять сессиями и удаленно отключать компьютеры в колледже.";
+      }
+      if (pinScreen && !pinScreen.classList.contains("hidden")) {
+        setTimeout(() => document.getElementById("masterPasswordInput")?.focus(), 40);
       }
     } else {
       btnCollege?.classList.remove("border-[#282828]", "bg-[#181818]", "text-[#a3a3a3]");
@@ -3057,12 +3419,24 @@
       btnMaster?.classList.add("border-[#282828]", "bg-[#181818]", "text-[#a3a3a3]");
       btnMaster?.setAttribute("aria-pressed", "false");
 
+      masterContainer?.classList.add("hidden");
+      masterContainer?.classList.remove("flex");
+      pinInputsContainer?.classList.remove("hidden");
+      pinInputsContainer?.classList.add("flex");
+      pinWeekBadge?.classList.remove("hidden");
+
+      if (pinScreenTitle) {
+        pinScreenTitle.innerText = "Введите код доступа";
+      }
       if (badge) {
         badge.innerText = "УЧЕБНЫЙ ПК";
         badge.className = "text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-[#202020] text-[#a3a3a3] border border-[#303030]";
       }
       if (desc) {
         desc.innerText = "Безопасный режим для пар: компьютер в колледже не имеет прав администратора и не может завершить сессию вашего домашнего ПК.";
+      }
+      if (pinScreen && !pinScreen.classList.contains("hidden")) {
+        setTimeout(() => document.getElementById("pin0")?.focus(), 40);
       }
     }
     initIcons();
@@ -3107,7 +3481,6 @@
         db = { updatedAt: now, sessions: [] };
       }
 
-      // Cleanup stale sessions: revoked older than 12h, or inactive older than 48h
       const twelveHoursAgo = now - 12 * 60 * 60 * 1000;
       const twoDaysAgo = now - 48 * 60 * 60 * 1000;
       db.sessions = db.sessions.filter(s => {
@@ -3150,14 +3523,12 @@
       cachedSessionsList = db.sessions;
       const mySession = db.sessions.find(s => s.id === currentSessionId);
 
-      // Kill-switch for college session
       if (currentDeviceRole === "college") {
         if (!mySession || mySession.status === "revoked") {
           await handleRemoteRevocation();
           return;
         }
 
-        // Heartbeat: update lastActive if more than 2 minutes elapsed
         const now = Date.now();
         if (mySession && now - (mySession.lastActive || 0) > 120000) {
           mySession.lastActive = now;
@@ -3167,7 +3538,6 @@
         updateSessionsUI();
         checkAndNotifyWeeklyCodeOnMaster();
 
-        // Check for remote code requests from college
         if (db.lastCodeRequest && db.lastCodeRequest.time) {
           const lastHandledTime = parseInt(localStorage.getItem("disk_last_handled_code_req") || "0", 10);
           const reqTime = db.lastCodeRequest.time;
@@ -3199,6 +3569,7 @@
 
   async function handleRemoteRevocation() {
     localStorage.removeItem("disk_auth_pin");
+    localStorage.removeItem("disk_college_token");
     localStorage.removeItem("disk_session_id");
     localStorage.removeItem("disk_device_role");
     currentSessionId = "";
@@ -3244,11 +3615,10 @@
     modal.classList.remove("hidden");
     trapFocus(modal);
 
-    // Update weekly code in modal (masked by default!)
     const { code, nextMonFormatted } = getWeeklyCodeInfo();
     const modalCodeVal = document.getElementById("modalWeeklyCodeValue");
     const modalExpires = document.getElementById("modalWeeklyCodeExpires");
-    if (modalCodeVal) modalCodeVal.innerText = isWeeklyCodeRevealed ? code : "****";
+    if (modalCodeVal) modalCodeVal.innerText = isWeeklyCodeRevealed ? (code || "********") : "********";
     if (modalExpires) modalExpires.innerText = `До ${nextMonFormatted}`;
     updateNotificationBtnUI();
 
@@ -3308,7 +3678,6 @@
 
     let html = "";
 
-    // 1. THIS PC (CURRENT SESSION)
     if (currentSession) {
       const devIcon = currentSession.isMobile ? "smartphone" : "monitor";
       const createdDateStr = new Date(currentSession.createdAt || now).toLocaleDateString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -3347,7 +3716,6 @@
       `;
     }
 
-    // 2. OTHER ACTIVE SESSIONS
     html += `
       <div class="mb-3">
         <div class="text-[10px] font-mono font-semibold text-[#a3a3a3] font-bold px-1 mb-1.5 flex items-center justify-between">
@@ -3412,7 +3780,6 @@
     }
     html += `</div>`;
 
-    // 3. INACTIVE & REVOKED SESSIONS HISTORY
     if (inactiveSessions.length > 0) {
       html += `
         <div class="mt-4 pt-3 border-t border-[#202020]">
@@ -3580,20 +3947,18 @@
     }
   }
 
-  // ================= 9. WEEKLY CODE DELIVERY & INTERACTIVE REVEAL =================
-
   let isWeeklyCodeRevealed = false;
   let weeklyCodeAutoHideTimer = null;
 
   function updateWeeklyCodeUIElements() {
     const { code, nextMonFormatted } = getWeeklyCodeInfo();
+    const hasCode = Boolean(code && /^\d{8}$/.test(code));
 
-    // 1. Header Quick Widget
     const headerCodeText = document.getElementById("headerWeeklyCodeText");
     const headerEye = document.getElementById("headerCodeEyeIcon");
     if (headerCodeText) {
-      headerCodeText.innerText = isWeeklyCodeRevealed ? code : "****";
-      if (isWeeklyCodeRevealed) {
+      headerCodeText.innerText = (isWeeklyCodeRevealed && hasCode) ? code : "********";
+      if (isWeeklyCodeRevealed && hasCode) {
         headerCodeText.classList.remove("text-[#a3a3a3]");
         headerCodeText.classList.add("text-emerald-400");
       } else {
@@ -3605,14 +3970,13 @@
       headerEye.setAttribute("data-lucide", isWeeklyCodeRevealed ? "eye-off" : "eye");
     }
 
-    // 2. Devices Modal card
     const modalCodeVal = document.getElementById("modalWeeklyCodeValue");
     const modalBtnText = document.getElementById("modalCodeRevealBtnText");
     const modalEye = document.getElementById("modalCodeEyeIcon");
     const modalExpires = document.getElementById("modalWeeklyCodeExpires");
     if (modalCodeVal) {
-      modalCodeVal.innerText = isWeeklyCodeRevealed ? code : "****";
-      if (isWeeklyCodeRevealed) {
+      modalCodeVal.innerText = (isWeeklyCodeRevealed && hasCode) ? code : "********";
+      if (isWeeklyCodeRevealed && hasCode) {
         modalCodeVal.classList.remove("text-[#888888]");
         modalCodeVal.classList.add("text-emerald-300", "border-emerald-500/50");
       } else {
@@ -3630,16 +3994,15 @@
       modalExpires.innerText = `До ${nextMonFormatted}`;
     }
 
-    // 3. Dedicated Interactive Reveal Dialog (#weeklyCodeModal)
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 8; i++) {
       const digitEl = document.getElementById(`revealDigit${i}`);
       if (digitEl) {
-        if (isWeeklyCodeRevealed) {
+        if (isWeeklyCodeRevealed && hasCode) {
           digitEl.innerText = code[i] || "";
-          digitEl.className = "w-11 h-13 flex items-center justify-center font-mono text-2xl font-bold bg-[#161616] text-white border border-emerald-500/60 rounded-xl shadow-inner transition-colors";
+          digitEl.className = "flex-1 max-w-[34px] h-11 flex items-center justify-center font-mono text-lg font-bold bg-[#161616] text-white border border-emerald-500/60 rounded-lg shadow-inner transition-colors";
         } else {
-          digitEl.innerText = "•";
-          digitEl.className = "w-11 h-13 flex items-center justify-center font-mono text-2xl font-bold bg-[#161616] text-[#8c8c8c] border border-[#252525] rounded-xl shadow-inner transition-colors";
+          digitEl.innerText = "*";
+          digitEl.className = "flex-1 max-w-[34px] h-11 flex items-center justify-center font-mono text-lg font-bold bg-[#161616] text-[#8c8c8c] border border-[#252525] rounded-lg shadow-inner transition-colors";
         }
       }
     }
@@ -3685,7 +4048,7 @@
     }
 
     if (isWeeklyCodeRevealed) {
-      // Auto-hide after 30 seconds for shoulder-surfing & screen-sharing protection
+
       weeklyCodeAutoHideTimer = setTimeout(() => {
         isWeeklyCodeRevealed = false;
         updateWeeklyCodeUIElements();
@@ -3695,8 +4058,11 @@
     updateWeeklyCodeUIElements();
   }
 
-  function openWeeklyCodeModal() {
+  async function openWeeklyCodeModal() {
     if (currentDeviceRole !== "master") return;
+    if (!currentWeeklyCodePlain) {
+      await ensureMasterWeeklyCode(false);
+    }
     const modal = document.getElementById("weeklyCodeModal");
     if (!modal) return;
     updateWeeklyCodeUIElements();
@@ -3711,7 +4077,14 @@
   }
 
   async function copyWeeklyCodeToClipboard() {
+    if (!currentWeeklyCodePlain) {
+      await ensureMasterWeeklyCode(false);
+    }
     const { code } = getWeeklyCodeInfo();
+    if (!code) {
+      showToast("Код еще не загружен. Повторите через секунду.", "warning");
+      return;
+    }
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(code);
@@ -3758,6 +4131,7 @@
 
     if (Notification.permission === "granted") {
       const { code, nextMonFormatted } = getWeeklyCodeInfo();
+      if (!code) return;
       try {
         new Notification("Студенческий Диск: Код для пар", {
           body: `Актуальный код на эту неделю: ${code}\nДействует до: ${nextMonFormatted}`,
@@ -3774,11 +4148,13 @@
       const permission = await Notification.requestPermission();
       if (permission === "granted") {
         const { code, nextMonFormatted } = getWeeklyCodeInfo();
-        try {
-          new Notification("Уведомления на ПК включены", {
-            body: `Код для пар на эту неделю: ${code}\nДействует до: ${nextMonFormatted}`
-          });
-        } catch (e) {}
+        if (code) {
+          try {
+            new Notification("Уведомления на ПК включены", {
+              body: `Код для пар на эту неделю: ${code}\nДействует до: ${nextMonFormatted}`
+            });
+          } catch (e) {}
+        }
         showToast("Системные уведомления на этот ПК успешно включены!", "success");
         updateNotificationBtnUI();
       } else {
@@ -3798,11 +4174,10 @@
     updateWeeklyCodeUIElements();
     updateNotificationBtnUI();
 
-    // If new week arrived and hasn't been notified yet on this browser
-    if (lastNotified !== String(weekNum)) {
+    if (code && lastNotified !== String(weekNum)) {
       localStorage.setItem("disk_last_notified_week", String(weekNum));
 
-      showToast(`Новый код для колледжа на эту неделю: ${code} (до ${nextMonFormatted})`, "info");
+      showToast(`Новый 8-значный код для колледжа на эту неделю: ${code} (до ${nextMonFormatted})`, "info");
 
       if ("Notification" in window && Notification.permission === "granted") {
         try {
@@ -3817,10 +4192,11 @@
     }
   }
 
-  // ================= EXPOSE ONLY SAFE UI HANDLERS TO WINDOW =================
   window.handlePinSubmit = handlePinSubmit;
   window.handleLock = handleLock;
   window.togglePinVisibility = togglePinVisibility;
+  window.toggleMasterPasswordVisibility = toggleMasterPasswordVisibility;
+  window.rotateWeeklyCode = rotateWeeklyCode;
   window.selectSubject = selectSubject;
   window.selectSubfolder = selectSubfolder;
   window.selectSubjectAndSubfolder = selectSubjectAndSubfolder;
@@ -3859,7 +4235,6 @@
   window.closeSelectUploadSubjectModal = closeSelectUploadSubjectModal;
   window.confirmUploadWithSelectedSubject = confirmUploadWithSelectedSubject;
 
-  // Device & Sessions Management
   window.openDevicesModal = openDevicesModal;
   window.closeDevicesModal = closeDevicesModal;
   window.revokeSession = revokeSession;
@@ -3868,7 +4243,6 @@
   window.deleteSessionFromHistory = deleteSessionFromHistory;
   window.setDeviceRoleUI = setDeviceRoleUI;
 
-  // Weekly Code Delivery & Reveal
   window.openWeeklyCodeModal = openWeeklyCodeModal;
   window.closeWeeklyCodeModal = closeWeeklyCodeModal;
   window.toggleWeeklyCodeMask = toggleWeeklyCodeMask;

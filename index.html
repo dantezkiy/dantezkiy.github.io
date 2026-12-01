@@ -749,11 +749,11 @@
     }
     .pin-box {
       width: 100%;
-      max-width: 420px;
+      max-width: 460px;
       background: var(--bg-raised);
       border: 1px solid var(--border-light);
       border-radius: var(--radius-xl);
-      padding: 36px 32px;
+      padding: 32px 24px;
       text-align: center;
       box-shadow: 0 20px 60px rgba(0,0,0,0.5);
     }
@@ -787,13 +787,15 @@
       margin-bottom: 20px;
     }
     .pin-digit {
-      width: 48px;
-      height: 56px;
+      flex: 1 1 0%;
+      min-width: 0;
+      max-width: 40px;
+      height: 48px;
       border-radius: var(--radius-m);
       background: var(--bg);
       border: 1px solid var(--border);
       text-align: center;
-      font-size: 22px;
+      font-size: 18px;
       font-weight: 700;
       font-family: 'JetBrains Mono', monospace;
       color: var(--text-1);
@@ -866,25 +868,50 @@
         <span>Код обновляется каждый понедельник</span>
       </div>
 
-      <h2 class="pin-title">Введите код доступа</h2>
+      <h2 id="pinScreenTitle" class="pin-title">Введите код доступа</h2>
       <p class="pin-subtitle">Личное облачное хранилище материалов и лабораторных работ</p>
 
-      <form id="pinForm" onsubmit="event.preventDefault();" class="space-y-4">
+      <form id="pinForm" onsubmit="return false;" class="space-y-4">
         
-        <!-- Digits row -->
-        <div class="flex items-center justify-center gap-2" id="pinInputsContainer">
+        <!-- Digits row (College mode, 8 digits) -->
+        <div class="flex items-center justify-center gap-1.5" id="pinInputsContainer">
           <input type="password" id="pin0" maxlength="1" inputmode="numeric" autocomplete="one-time-code" class="pin-digit" autofocus>
           <input type="password" id="pin1" maxlength="1" inputmode="numeric" autocomplete="one-time-code" class="pin-digit">
           <input type="password" id="pin2" maxlength="1" inputmode="numeric" autocomplete="one-time-code" class="pin-digit">
           <input type="password" id="pin3" maxlength="1" inputmode="numeric" autocomplete="one-time-code" class="pin-digit">
+          <span class="w-1.5 flex-shrink-0" aria-hidden="true"></span>
+          <input type="password" id="pin4" maxlength="1" inputmode="numeric" autocomplete="one-time-code" class="pin-digit">
+          <input type="password" id="pin5" maxlength="1" inputmode="numeric" autocomplete="one-time-code" class="pin-digit">
+          <input type="password" id="pin6" maxlength="1" inputmode="numeric" autocomplete="one-time-code" class="pin-digit">
+          <input type="password" id="pin7" maxlength="1" inputmode="numeric" autocomplete="one-time-code" class="pin-digit">
           <button 
             type="button" 
             id="btnTogglePinVisibility" 
             title="Показать / скрыть код" 
             aria-label="Показать или скрыть код доступа"
-            class="w-12 h-14 flex items-center justify-center text-[var(--text-3)] hover:text-[var(--text-1)] bg-[var(--bg)] border border-[var(--border)] rounded-[var(--radius-m)] transition-colors ml-1"
+            class="w-10 h-12 flex items-center justify-center text-[var(--text-3)] hover:text-[var(--text-1)] bg-[var(--bg)] border border-[var(--border)] rounded-[var(--radius-m)] transition-colors ml-1 flex-shrink-0"
           >
             <i data-lucide="eye" id="pinEyeIcon" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Master password row (Master mode) -->
+        <div class="hidden items-center gap-2" id="masterPasswordContainer">
+          <input
+            type="password"
+            id="masterPasswordInput"
+            autocomplete="current-password"
+            placeholder="Введите мастер-пароль"
+            class="flex-1 min-w-0 h-14 px-4 rounded-[var(--radius-m)] bg-[var(--bg)] border border-[var(--border)] focus:border-[var(--accent)] focus:outline-none text-sm font-mono text-[var(--text-1)] placeholder-[var(--text-3)] transition-colors"
+          >
+          <button
+            type="button"
+            id="btnToggleMasterVisibility"
+            title="Показать / скрыть пароль"
+            aria-label="Показать или скрыть мастер-пароль"
+            class="w-12 h-14 flex items-center justify-center text-[var(--text-3)] hover:text-[var(--text-1)] bg-[var(--bg)] border border-[var(--border)] rounded-[var(--radius-m)] transition-colors flex-shrink-0"
+          >
+            <i data-lucide="eye" id="masterEyeIcon" class="w-4 h-4"></i>
           </button>
         </div>
 
@@ -1071,7 +1098,7 @@
               title="Просмотр недельного кода доступа"
             >
               <i data-lucide="key" class="w-3.5 h-3.5 text-[var(--accent)]"></i>
-              <span id="headerWeeklyCodeText" class="font-mono font-bold">****</span>
+              <span id="headerWeeklyCodeText" class="font-mono font-bold">********</span>
               <i data-lucide="eye" id="headerCodeEyeIcon" class="w-3 h-3 text-[var(--text-3)] ml-0.5"></i>
             </button>
           </div>
@@ -1528,7 +1555,7 @@
           <div class="min-w-0">
             <div class="text-[10px] font-mono  text-[var(--text-3)] font-bold">Код для пар на эту неделю</div>
             <div class="flex items-center space-x-2 mt-0.5">
-              <span id="modalWeeklyCodeValue" class="font-mono text-base sm:text-lg font-bold text-[var(--text-3)] tracking-widest bg-[#111111] px-2.5 py-0.5 rounded-lg border border-[var(--accent-border)]/50 shadow-inner select-all transition-colors">****</span>
+              <span id="modalWeeklyCodeValue" class="font-mono text-base sm:text-lg font-bold text-[var(--text-3)] tracking-widest bg-[#111111] px-2.5 py-0.5 rounded-lg border border-[var(--accent-border)]/50 shadow-inner select-all transition-colors">********</span>
               <span id="modalWeeklyCodeExpires" class="text-[11px] text-[var(--text-3)] truncate">До понедельника</span>
             </div>
           </div>
@@ -1634,12 +1661,17 @@
           onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault(); toggleWeeklyCodeMask();}"
           class="p-4 bg-[#0a0a0a] border border-[var(--border)] hover:border-[var(--accent-border)] rounded-xl cursor-pointer select-none transition-colors group relative overflow-hidden"
         >
-          <!-- Digits container -->
-          <div class="flex justify-center items-center gap-2 py-1">
-            <span id="revealDigit0" class="w-11 h-13 flex items-center justify-center font-mono text-2xl font-bold bg-[var(--bg-overlay)] text-[#8c8c8c] border border-[#252525] rounded-xl shadow-inner transition-colors">•</span>
-            <span id="revealDigit1" class="w-11 h-13 flex items-center justify-center font-mono text-2xl font-bold bg-[var(--bg-overlay)] text-[#8c8c8c] border border-[#252525] rounded-xl shadow-inner transition-colors">•</span>
-            <span id="revealDigit2" class="w-11 h-13 flex items-center justify-center font-mono text-2xl font-bold bg-[var(--bg-overlay)] text-[#8c8c8c] border border-[#252525] rounded-xl shadow-inner transition-colors">•</span>
-            <span id="revealDigit3" class="w-11 h-13 flex items-center justify-center font-mono text-2xl font-bold bg-[var(--bg-overlay)] text-[#8c8c8c] border border-[#252525] rounded-xl shadow-inner transition-colors">•</span>
+          <!-- Digits container (8 digits) -->
+          <div class="flex justify-center items-center gap-1 py-1">
+            <span id="revealDigit0" class="flex-1 max-w-[34px] h-11 flex items-center justify-center font-mono text-lg font-bold bg-[var(--bg-overlay)] text-[#8c8c8c] border border-[#252525] rounded-lg shadow-inner transition-colors">*</span>
+            <span id="revealDigit1" class="flex-1 max-w-[34px] h-11 flex items-center justify-center font-mono text-lg font-bold bg-[var(--bg-overlay)] text-[#8c8c8c] border border-[#252525] rounded-lg shadow-inner transition-colors">*</span>
+            <span id="revealDigit2" class="flex-1 max-w-[34px] h-11 flex items-center justify-center font-mono text-lg font-bold bg-[var(--bg-overlay)] text-[#8c8c8c] border border-[#252525] rounded-lg shadow-inner transition-colors">*</span>
+            <span id="revealDigit3" class="flex-1 max-w-[34px] h-11 flex items-center justify-center font-mono text-lg font-bold bg-[var(--bg-overlay)] text-[#8c8c8c] border border-[#252525] rounded-lg shadow-inner transition-colors">*</span>
+            <span class="w-1 flex-shrink-0" aria-hidden="true"></span>
+            <span id="revealDigit4" class="flex-1 max-w-[34px] h-11 flex items-center justify-center font-mono text-lg font-bold bg-[var(--bg-overlay)] text-[#8c8c8c] border border-[#252525] rounded-lg shadow-inner transition-colors">*</span>
+            <span id="revealDigit5" class="flex-1 max-w-[34px] h-11 flex items-center justify-center font-mono text-lg font-bold bg-[var(--bg-overlay)] text-[#8c8c8c] border border-[#252525] rounded-lg shadow-inner transition-colors">*</span>
+            <span id="revealDigit6" class="flex-1 max-w-[34px] h-11 flex items-center justify-center font-mono text-lg font-bold bg-[var(--bg-overlay)] text-[#8c8c8c] border border-[#252525] rounded-lg shadow-inner transition-colors">*</span>
+            <span id="revealDigit7" class="flex-1 max-w-[34px] h-11 flex items-center justify-center font-mono text-lg font-bold bg-[var(--bg-overlay)] text-[#8c8c8c] border border-[#252525] rounded-lg shadow-inner transition-colors">*</span>
           </div>
 
           <!-- Status badge below digits -->
@@ -1675,6 +1707,16 @@
         >
           <i data-lucide="eye" id="dialogEyeIcon" class="w-3.5 h-3.5 text-[var(--accent)]" aria-hidden="true"></i>
           <span id="dialogToggleMaskText">Показать код</span>
+        </button>
+
+        <button 
+          type="button" 
+          onclick="rotateWeeklyCode()" 
+          id="btnRotateWeeklyCode"
+          class="w-full py-2 btn-tactile-secondary text-[var(--text-3)] hover:text-white rounded-xl text-xs font-medium flex items-center justify-center space-x-1.5"
+        >
+          <i data-lucide="refresh-cw" class="w-3.5 h-3.5" aria-hidden="true"></i>
+          <span>Сгенерировать новый код</span>
         </button>
       </div>
 
@@ -1723,7 +1765,6 @@
   
 
   <script>
-    // Theme switcher helper
     function setTheme(name) {
       if (name === 'linear') {
         document.documentElement.removeAttribute('data-theme');
@@ -1738,7 +1779,6 @@
     }
     window.setTheme = setTheme;
 
-    // Apply saved theme immediately
     (function() {
       const savedTheme = localStorage.getItem('disk_theme') || 'linear';
       setTheme(savedTheme);
@@ -1746,9 +1786,8 @@
   </script>
 
   <!-- Load Data & Main Script -->
-  <!-- Load Data & Main Script -->
-  <script src="data.js"></script>
-  <script src="app.js"></script>
+  <script src="data.js?v=20261201_3"></script>
+  <script src="app.js?v=20261201_3"></script>
 </body>
 </html>
 
