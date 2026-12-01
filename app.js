@@ -3372,7 +3372,6 @@
     const btnCollege = document.getElementById("btnRoleCollege");
     const btnMaster = document.getElementById("btnRoleMaster");
     const badge = document.getElementById("deviceTypeBadge");
-    const desc = document.getElementById("deviceRoleDescription");
     const pinInputsContainer = document.getElementById("pinInputsContainer");
     const masterContainer = document.getElementById("masterPasswordContainer");
     const pinScreenTitle = document.getElementById("pinScreenTitle");
@@ -3404,9 +3403,6 @@
         badge.innerText = "ВЛАДЕЛЕЦ / МАСТЕР";
         badge.className = "text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-[#850000]/25 text-[#f87171] border border-[#850000]/50";
       }
-      if (desc) {
-        desc.innerText = "Режим администратора: требует постоянный мастер-пароль. Позволяет управлять сессиями и удаленно отключать компьютеры в колледже.";
-      }
       if (pinScreen && !pinScreen.classList.contains("hidden")) {
         setTimeout(() => document.getElementById("masterPasswordInput")?.focus(), 40);
       }
@@ -3431,9 +3427,6 @@
       if (badge) {
         badge.innerText = "УЧЕБНЫЙ ПК";
         badge.className = "text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-[#202020] text-[#a3a3a3] border border-[#303030]";
-      }
-      if (desc) {
-        desc.innerText = "Безопасный режим для пар: компьютер в колледже не имеет прав администратора и не может завершить сессию вашего домашнего ПК.";
       }
       if (pinScreen && !pinScreen.classList.contains("hidden")) {
         setTimeout(() => document.getElementById("pin0")?.focus(), 40);
