@@ -247,16 +247,16 @@
       cancelBtn?.classList.add("hidden");
 
       if (type === "warning") {
-        iconContainer.className = "w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 bg-amber-500/10 border-amber-500/30 text-amber-400";
+        iconContainer.className = "w-10 h-10 rounded-md flex items-center justify-center flex-shrink-0 bg-amber-500/10 border-amber-500/30 text-amber-400";
         iconContainer.innerHTML = '<i data-lucide="alert-triangle" class="w-5 h-5" aria-hidden="true"></i>';
       } else if (type === "error") {
-        iconContainer.className = "w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 bg-rose-500/10 border-rose-500/30 text-rose-400";
+        iconContainer.className = "w-10 h-10 rounded-md flex items-center justify-center flex-shrink-0 bg-rose-500/10 border-rose-500/30 text-rose-400";
         iconContainer.innerHTML = '<i data-lucide="alert-circle" class="w-5 h-5" aria-hidden="true"></i>';
       } else if (type === "success") {
-        iconContainer.className = "w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 bg-emerald-500/10 border-emerald-500/30 text-emerald-400";
+        iconContainer.className = "w-10 h-10 rounded-md flex items-center justify-center flex-shrink-0 bg-emerald-500/10 border-emerald-500/30 text-emerald-400";
         iconContainer.innerHTML = '<i data-lucide="check-circle-2" class="w-5 h-5" aria-hidden="true"></i>';
       } else {
-        iconContainer.className = "w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 bg-[#850000]/15 border-[#850000]/30 text-[#f87171]";
+        iconContainer.className = "w-10 h-10 rounded-md flex items-center justify-center flex-shrink-0 bg-[#850000]/15 border-[#850000]/30 text-[#f87171]";
         iconContainer.innerHTML = '<i data-lucide="info" class="w-5 h-5" aria-hidden="true"></i>';
       }
 
@@ -318,7 +318,7 @@
         cancelBtn.classList.remove("hidden");
       }
 
-      iconContainer.className = "w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 bg-[#850000]/15 border-[#850000]/30 text-[#f87171]";
+      iconContainer.className = "w-10 h-10 rounded-md flex items-center justify-center flex-shrink-0 bg-[#850000]/15 border-[#850000]/30 text-[#f87171]";
       iconContainer.innerHTML = '<i data-lucide="help-circle" class="w-5 h-5" aria-hidden="true"></i>';
       initIcons();
 
@@ -875,6 +875,22 @@
     }, 100);
   }
 
+  function renderFilesSkeleton() {
+    const container = document.getElementById("filesContainer");
+    if (!container) return;
+    const cards = Array.from({ length: 6 }, () => `
+      <div class="bg-[#17181b] border border-[#27292e] rounded-md p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <div class="w-9 h-9 rounded bg-[#222429]"></div>
+          <div class="w-12 h-3 rounded bg-[#222429]"></div>
+        </div>
+        <div class="w-3/4 h-3.5 rounded bg-[#222429]"></div>
+        <div class="w-1/2 h-3 rounded bg-[#1e2024]"></div>
+      </div>
+    `).join("");
+    container.innerHTML = `<div class="file-grid">${cards}</div>`;
+  }
+
   async function unlockDisk() {
     isUnlocked = true;
     document.getElementById("pinScreen")?.classList.add("hidden");
@@ -900,6 +916,7 @@
     }
 
     initIcons();
+    renderFilesSkeleton();
 
     await syncFoldersFromCloud();
     await syncFilesFromCloud();
@@ -1915,7 +1932,7 @@
       const folderSafeId = escapeHtml(folder.id);
 
       html += `
-        <div class="p-2.5 rounded-xl bg-[#161616] border border-[#262626] space-y-1.5">
+        <div class="p-2.5 rounded-md bg-[#161616] border border-[#262626] space-y-1.5">
           <label class="flex items-center space-x-2.5 cursor-pointer">
             <input type="radio" name="moveTargetRadio" value="${folderSafeId}:ROOT" ${isRoot ? 'checked' : ''} class="text-[#ef4444] focus:ring-0">
             <i data-lucide="folder" class="w-4 h-4 text-amber-500/80" aria-hidden="true"></i>
@@ -2134,7 +2151,7 @@
         tabindex="0"
         onclick="selectSubjectAndSubfolder('${safeFolderId}', '${safeSubId}')"
         onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault(); selectSubjectAndSubfolder('${safeFolderId}', '${safeSubId}');}"
-        class="vault-card rounded-xl p-3.5 flex items-center justify-between cursor-pointer group transition-colors select-none hover:border-[#850000]/60"
+        class="vault-card rounded-md p-3.5 flex items-center justify-between cursor-pointer group transition-colors select-none hover:border-[#850000]/60"
       >
         <div class="flex items-center space-x-3 min-w-0 flex-1 pointer-events-none">
           <div class="w-10 h-10 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center flex-shrink-0 text-amber-400 group-hover:text-[#ef4444] group-hover:bg-[#850000]/20 group-hover:border-[#850000]/40 transition-colors">
@@ -2201,7 +2218,7 @@
 
       let html = `
         <!-- Subfolder Back Navigation Pill -->
-        <div class="flex items-center justify-between bg-[#141414] border border-[#242424] rounded-xl px-3.5 py-2.5 mb-4 shadow-sm">
+        <div class="flex items-center justify-between bg-[#141414] border border-[#242424] rounded-md px-3.5 py-2.5 mb-4 ">
           <button 
             type="button"
             onclick="selectSubfolder(null)" 
@@ -2236,8 +2253,8 @@
 
       if (subFiles.length === 0) {
         html += `
-          <div class="py-14 px-4 text-center border-2 border-dashed border-[#222222] rounded-2xl bg-[#101010]/60">
-            <div class="w-14 h-14 mx-auto rounded-2xl bg-[#161616] border border-[#242424] text-[#a3a3a3] flex items-center justify-center mb-3">
+          <div class="py-14 px-4 text-center border-2 border-dashed border-[#222222] rounded-lg bg-[#101010]/60">
+            <div class="w-14 h-14 mx-auto rounded-lg bg-[#161616] border border-[#242424] text-[#a3a3a3] flex items-center justify-center mb-3">
               <i data-lucide="folder-open" class="w-7 h-7 text-amber-500" aria-hidden="true"></i>
             </div>
             <h3 class="text-sm font-bold text-white font-semibold">Папка «${escapeHtml(sub.name)}» пуста</h3>
@@ -2247,7 +2264,7 @@
             ${!searchQuery ? `
               <button 
                 onclick="triggerFileInput()" 
-                class="mt-4 px-4 py-2.5 btn-tactile-primary text-white rounded-xl text-xs font-bold font-semibold inline-flex items-center space-x-1.5"
+                class="mt-4 px-4 py-2.5 btn-tactile-primary text-white rounded-md text-xs font-bold font-semibold inline-flex items-center space-x-1.5"
               >
                 <i data-lucide="upload" class="w-3.5 h-3.5" aria-hidden="true"></i>
                 <span>Загрузить файлы в «${escapeHtml(sub.name)}»</span>
@@ -2264,7 +2281,7 @@
           `;
         } else {
           html += `
-            <div class="bg-[#121212] border border-[#222222] rounded-xl overflow-hidden divide-y divide-[#1e1e1e]">
+            <div class="bg-[#121212] border border-[#222222] rounded-md overflow-hidden divide-y divide-[#1e1e1e]">
               ${subFiles.map(file => renderFileRow(file)).join("")}
             </div>
           `;
@@ -2286,8 +2303,8 @@
 
         if (searchedFiles.length === 0) {
           container.innerHTML = `
-            <div class="py-14 px-4 text-center border-2 border-dashed border-[#222222] rounded-2xl bg-[#101010]/60">
-              <div class="w-14 h-14 mx-auto rounded-2xl bg-[#161616] border border-[#242424] text-[#a3a3a3] flex items-center justify-center mb-3">
+            <div class="py-14 px-4 text-center border-2 border-dashed border-[#222222] rounded-lg bg-[#101010]/60">
+              <div class="w-14 h-14 mx-auto rounded-lg bg-[#161616] border border-[#242424] text-[#a3a3a3] flex items-center justify-center mb-3">
                 <i data-lucide="search" class="w-7 h-7 text-[#f87171]" aria-hidden="true"></i>
               </div>
               <h3 class="text-sm font-bold text-white font-semibold">Ничего не найдено</h3>
@@ -2302,7 +2319,7 @@
 
         container.innerHTML = viewMode === "grid"
           ? `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3.5">${searchedFiles.map(file => renderFileCard(file)).join("")}</div>`
-          : `<div class="bg-[#121212] border border-[#222222] rounded-xl overflow-hidden divide-y divide-[#1e1e1e]">${searchedFiles.map(file => renderFileRow(file)).join("")}</div>`;
+          : `<div class="bg-[#121212] border border-[#222222] rounded-md overflow-hidden divide-y divide-[#1e1e1e]">${searchedFiles.map(file => renderFileRow(file)).join("")}</div>`;
         initIcons(container);
         return;
       }
@@ -2313,8 +2330,8 @@
 
       if (!hasSubfolders && !hasRootFiles) {
         container.innerHTML = `
-          <div class="py-16 px-4 text-center border-2 border-dashed border-[#222222] rounded-2xl bg-[#101010]/60">
-            <div class="w-16 h-16 mx-auto rounded-2xl bg-[#161616] border border-[#242424] text-[#a3a3a3] flex items-center justify-center mb-4">
+          <div class="py-16 px-4 text-center border-2 border-dashed border-[#222222] rounded-lg bg-[#101010]/60">
+            <div class="w-16 h-16 mx-auto rounded-lg bg-[#161616] border border-[#242424] text-[#a3a3a3] flex items-center justify-center mb-4">
               <i data-lucide="folder-open" class="w-8 h-8 text-[#f87171]" aria-hidden="true"></i>
             </div>
             <h3 class="text-sm font-bold text-white font-semibold">Предмет пока пуст</h3>
@@ -2324,14 +2341,14 @@
             <div class="mt-4 flex items-center justify-center gap-2.5 flex-wrap">
               <button 
                 onclick="openCreateSubfolderModal()" 
-                class="px-4 py-2.5 btn-tactile-primary text-white rounded-xl text-xs font-bold font-semibold inline-flex items-center space-x-1.5"
+                class="px-4 py-2.5 btn-tactile-primary text-white rounded-md text-xs font-bold font-semibold inline-flex items-center space-x-1.5"
               >
                 <i data-lucide="folder-plus" class="w-3.5 h-3.5" aria-hidden="true"></i>
                 <span>Создать папку</span>
               </button>
               <button 
                 onclick="triggerFileInput()" 
-                class="px-4 py-2.5 btn-tactile-secondary text-[#cccccc] hover:text-white rounded-xl text-xs font-bold font-semibold inline-flex items-center space-x-1.5"
+                class="px-4 py-2.5 btn-tactile-secondary text-[#cccccc] hover:text-white rounded-md text-xs font-bold font-semibold inline-flex items-center space-x-1.5"
               >
                 <i data-lucide="upload" class="w-3.5 h-3.5" aria-hidden="true"></i>
                 <span>Загрузить файл</span>
@@ -2381,13 +2398,13 @@
             </div>
             ${viewMode === "grid" 
               ? `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3.5">${rootFiles.map(file => renderFileCard(file)).join("")}</div>`
-              : `<div class="bg-[#121212] border border-[#222222] rounded-xl overflow-hidden divide-y divide-[#1e1e1e]">${rootFiles.map(file => renderFileRow(file)).join("")}</div>`
+              : `<div class="bg-[#121212] border border-[#222222] rounded-md overflow-hidden divide-y divide-[#1e1e1e]">${rootFiles.map(file => renderFileRow(file)).join("")}</div>`
             }
           </div>
         `;
       } else if (hasSubfolders) {
         html += `
-          <div class="p-5 text-center border border-dashed border-[#242424] rounded-xl bg-[#121212]/50 mt-2">
+          <div class="p-5 text-center border border-dashed border-[#242424] rounded-md bg-[#121212]/50 mt-2">
             <p class="text-xs text-[#a3a3a3]">В корне предмета нет отдельных файлов , все материалы распределены по папкам выше.</p>
             <button onclick="triggerFileInput()" class="mt-2.5 px-3.5 py-1.5 btn-tactile-secondary text-xs text-[#cccccc] hover:text-white rounded-lg inline-flex items-center space-x-1.5 font-medium">
               <i data-lucide="upload" class="w-3.5 h-3.5" aria-hidden="true"></i>
@@ -2410,8 +2427,8 @@
 
     if (filtered.length === 0) {
       container.innerHTML = `
-        <div class="py-16 px-4 text-center border-2 border-dashed border-[#222222] rounded-2xl bg-[#101010]/60">
-          <div class="w-16 h-16 mx-auto rounded-2xl bg-[#161616] border border-[#242424] text-[#a3a3a3] flex items-center justify-center mb-4">
+        <div class="py-16 px-4 text-center border-2 border-dashed border-[#222222] rounded-lg bg-[#101010]/60">
+          <div class="w-16 h-16 mx-auto rounded-lg bg-[#161616] border border-[#242424] text-[#a3a3a3] flex items-center justify-center mb-4">
             <i data-lucide="folder-open" class="w-8 h-8 text-[#f87171]" aria-hidden="true"></i>
           </div>
           <h3 class="text-sm font-bold text-white font-semibold">Файлов пока нет</h3>
@@ -2421,7 +2438,7 @@
           ${!searchQuery ? `
             <button 
               onclick="triggerFileInput()" 
-              class="mt-4 px-4 py-2.5 btn-tactile-primary text-white rounded-xl text-xs font-bold font-semibold inline-flex items-center space-x-1.5"
+              class="mt-4 px-4 py-2.5 btn-tactile-primary text-white rounded-md text-xs font-bold font-semibold inline-flex items-center space-x-1.5"
             >
               <i data-lucide="upload" class="w-3.5 h-3.5" aria-hidden="true"></i>
               <span>Загрузить первый файл</span>
@@ -2441,7 +2458,7 @@
       `;
     } else {
       container.innerHTML = `
-        <div class="bg-[#121212] border border-[#222222] rounded-xl overflow-hidden divide-y divide-[#1e1e1e]">
+        <div class="bg-[#121212] border border-[#222222] rounded-md overflow-hidden divide-y divide-[#1e1e1e]">
           ${filtered.map(file => renderFileRow(file)).join("")}
         </div>
       `;
@@ -2460,7 +2477,7 @@
       return { type: 'PDF', cls: 'pdf', badge: 'bg-rose-500/10 text-rose-400 border-rose-500/30', icon: 'file-text' };
     }
     if (['psd'].includes(ext)) {
-      return { type: 'PSD', cls: 'psd', badge: 'bg-purple-500/10 text-purple-400 border-purple-500/30', icon: 'image' };
+      return { type: 'PSD', cls: 'psd', badge: 'bg-sky-500/10 text-sky-400 border-sky-500/30', icon: 'image' };
     }
     if (['xls', 'xlsx', 'csv'].includes(ext)) {
       return { type: 'XLS', cls: 'table', badge: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30', icon: 'table' };
@@ -2676,7 +2693,7 @@
       const folderSafeId = escapeHtml(folder.id);
 
       html += `
-        <div class="p-2.5 rounded-xl bg-[#161616] border border-[#262626] space-y-1.5">
+        <div class="p-2.5 rounded-md bg-[#161616] border border-[#262626] space-y-1.5">
           <label class="flex items-center space-x-2.5 cursor-pointer">
             <input type="radio" name="uploadTargetRadio" value="${folderSafeId}:ROOT" ${isDefault ? 'checked' : ''} class="text-[#ef4444] focus:ring-0">
             <i data-lucide="folder" class="w-4 h-4 text-amber-500/80" aria-hidden="true"></i>
@@ -3192,7 +3209,7 @@
       if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'].includes(ext)) {
         bodyEl.innerHTML = `
           <div class="max-h-[75vh] flex items-center justify-center p-2">
-            <img src="${file.url}" alt="${escapeHtml(file.name)}" class="max-h-[70vh] max-w-full rounded-xl object-contain shadow-2xl" />
+            <img src="${file.url}" alt="${escapeHtml(file.name)}" class="max-h-[70vh] max-w-full rounded-md object-contain " />
           </div>
         `;
         return;
@@ -3201,7 +3218,7 @@
       if (['mp4', 'webm', 'mov', 'mkv', 'avi'].includes(ext)) {
         bodyEl.innerHTML = `
           <div class="w-full max-w-3xl flex flex-col items-center space-y-3">
-            <div class="w-full rounded-xl overflow-hidden bg-black shadow-2xl">
+            <div class="w-full rounded-md overflow-hidden bg-black ">
               <video src="${file.url}" controls playsinline webkit-playsinline class="w-full max-h-[68vh]"></video>
             </div>
             <p class="text-center text-[11px] text-[#a3a3a3]">
@@ -3215,8 +3232,8 @@
 
       if (['mp3', 'wav', 'ogg', 'm4a', 'flac', 'aac'].includes(ext)) {
         bodyEl.innerHTML = `
-          <div class="w-full max-w-lg p-6 bg-[#141414] border border-[#262626] rounded-2xl flex flex-col items-center space-y-4 shadow-xl">
-            <div class="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 flex items-center justify-center shadow-lg">
+          <div class="w-full max-w-lg p-6 bg-[#141414] border border-[#262626] rounded-lg flex flex-col items-center space-y-4 shadow-xl">
+            <div class="w-16 h-16 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-400 flex items-center justify-center shadow-lg">
               <i data-lucide="headphones" class="w-8 h-8" aria-hidden="true"></i>
             </div>
             <div class="text-center">
@@ -3238,7 +3255,7 @@
       if (ext === 'pdf') {
         bodyEl.innerHTML = `
           <div class="w-full flex flex-col items-center space-y-2">
-            <iframe src="${file.url}" title="Просмотр PDF" class="w-full h-[72vh] rounded-xl border border-[#262626] bg-white"></iframe>
+            <iframe src="${file.url}" title="Просмотр PDF" class="w-full h-[72vh] rounded-md border border-[#262626] bg-white"></iframe>
             <div class="flex items-center space-x-3 text-xs text-[#a3a3a3]">
               <a href="${file.url}" target="_blank" rel="noopener noreferrer" class="hover:text-[#f87171] underline flex items-center space-x-1">
                 <span>Открыть PDF в новой вкладке</span>
@@ -3262,7 +3279,7 @@
         const cleanHtml = sanitizeHtml(result.value);
 
         bodyEl.innerHTML = `
-          <div class="w-full max-w-3xl p-6 bg-[#141414] border border-[#262626] rounded-xl text-xs leading-relaxed text-[#eeeeee] overflow-y-auto max-h-[72vh] docx-preview-content prose prose-invert">
+          <div class="w-full max-w-3xl p-6 bg-[#141414] border border-[#262626] rounded-md text-xs leading-relaxed text-[#eeeeee] overflow-y-auto max-h-[72vh] docx-preview-content prose prose-invert">
             ${cleanHtml}
           </div>
         `;
@@ -3280,20 +3297,20 @@
         }
 
         bodyEl.innerHTML = `
-          <pre class="w-full max-w-3xl p-5 bg-[#0a0a0a] border border-[#222222] rounded-xl text-xs font-mono text-emerald-300 overflow-auto max-h-[72vh] leading-relaxed whitespace-pre-wrap"><code>${escapeHtml(text + notice)}</code></pre>
+          <pre class="w-full max-w-3xl p-5 bg-[#0a0a0a] border border-[#222222] rounded-md text-xs font-mono text-emerald-300 overflow-auto max-h-[72vh] leading-relaxed whitespace-pre-wrap"><code>${escapeHtml(text + notice)}</code></pre>
         `;
         return;
       }
 
       bodyEl.innerHTML = `
         <div class="text-center py-10 space-y-3">
-          <div class="w-14 h-14 mx-auto rounded-xl bg-[#850000]/15 text-[#f87171] border border-[#850000]/30 flex items-center justify-center text-xl">
+          <div class="w-14 h-14 mx-auto rounded-md bg-[#850000]/15 text-[#f87171] border border-[#850000]/30 flex items-center justify-center text-xl">
             <i data-lucide="${meta.icon}" class="w-7 h-7" aria-hidden="true"></i>
           </div>
           <p class="text-xs text-[#cccccc]">Предпросмотр формата .${escapeHtml(ext)} в браузере не поддерживается.</p>
           <button 
             onclick="downloadFile('${safeId}')"
-            class="px-4 py-2 btn-tactile-primary text-white rounded-xl text-xs font-bold font-semibold inline-flex items-center space-x-1.5"
+            class="px-4 py-2 btn-tactile-primary text-white rounded-md text-xs font-bold font-semibold inline-flex items-center space-x-1.5"
           >
             <i data-lucide="download" class="w-3.5 h-3.5" aria-hidden="true"></i>
             <span>Скачать файл</span>
@@ -3383,10 +3400,10 @@
 
     if (role === "master") {
       btnMaster?.classList.remove("border-[#282828]", "bg-[#181818]", "text-[#a3a3a3]");
-      btnMaster?.classList.add("border-[#850000]/70", "bg-[#850000]/25", "text-white", "shadow-sm");
+      btnMaster?.classList.add("border-[#850000]/70", "bg-[#850000]/25", "text-white");
       btnMaster?.setAttribute("aria-pressed", "true");
 
-      btnCollege?.classList.remove("border-[#850000]/60", "bg-[#850000]/20", "text-white", "shadow-sm");
+      btnCollege?.classList.remove("border-[#850000]/60", "bg-[#850000]/20", "text-white");
       btnCollege?.classList.add("border-[#282828]", "bg-[#181818]", "text-[#a3a3a3]");
       btnCollege?.setAttribute("aria-pressed", "false");
 
@@ -3408,10 +3425,10 @@
       }
     } else {
       btnCollege?.classList.remove("border-[#282828]", "bg-[#181818]", "text-[#a3a3a3]");
-      btnCollege?.classList.add("border-[#850000]/60", "bg-[#850000]/20", "text-white", "shadow-sm");
+      btnCollege?.classList.add("border-[#850000]/60", "bg-[#850000]/20", "text-white");
       btnCollege?.setAttribute("aria-pressed", "true");
 
-      btnMaster?.classList.remove("border-[#850000]/70", "bg-[#850000]/25", "text-white", "shadow-sm");
+      btnMaster?.classList.remove("border-[#850000]/70", "bg-[#850000]/25", "text-white");
       btnMaster?.classList.add("border-[#282828]", "bg-[#181818]", "text-[#a3a3a3]");
       btnMaster?.setAttribute("aria-pressed", "false");
 
@@ -3684,9 +3701,9 @@
               <span>В СЕТИ</span>
             </span>
           </div>
-          <div class="p-3.5 sm:p-4 rounded-xl border border-emerald-500/40 bg-[#181818] shadow-md flex items-center justify-between gap-3">
+          <div class="p-3.5 sm:p-4 rounded-md border border-emerald-500/40 bg-[#181818]  flex items-center justify-between gap-3">
             <div class="flex items-center space-x-3.5 min-w-0 flex-1">
-              <div class="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 bg-white/5 border border-white/10 text-emerald-400 shadow-sm">
+              <div class="w-10 h-10 rounded-md flex items-center justify-center flex-shrink-0 bg-white/5 border border-white/10 text-emerald-400 ">
                 <i data-lucide="${devIcon}" class="w-5 h-5" aria-hidden="true"></i>
               </div>
               <div class="min-w-0 flex-1">
@@ -3719,7 +3736,7 @@
 
     if (otherActiveSessions.length === 0) {
       html += `
-        <div class="p-4 rounded-xl border border-[#222222] bg-[#121212]/60 text-center py-5">
+        <div class="p-4 rounded-md border border-[#222222] bg-[#121212]/60 text-center py-5">
           <p class="text-xs font-semibold text-[#cccccc]">Нет активных сессий в колледже</p>
           <p class="text-[10px] text-[#8c8c8c] mt-0.5">Вход выполнен только с вашего текущего компьютера</p>
         </div>
@@ -3733,9 +3750,9 @@
         const devIcon = s.isMobile ? "smartphone" : "monitor";
 
         html += `
-          <div class="p-3.5 rounded-xl border border-amber-500/30 bg-[#161413] hover:bg-[#1a1715] transition-colors flex items-center justify-between gap-3 shadow-sm">
+          <div class="p-3.5 rounded-md border border-amber-500/30 bg-[#161413] hover:bg-[#1a1715] transition-colors flex items-center justify-between gap-3 ">
             <div class="flex items-center space-x-3 min-w-0 flex-1">
-              <div class="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 bg-white/5 border border-white/10 text-amber-400">
+              <div class="w-9 h-9 rounded-md flex items-center justify-center flex-shrink-0 bg-white/5 border border-white/10 text-amber-400">
                 <i data-lucide="${devIcon}" class="w-4 h-4" aria-hidden="true"></i>
               </div>
               <div class="min-w-0 flex-1">
@@ -3759,7 +3776,7 @@
               <button 
                 type="button" 
                 onclick="revokeSession('${escapeHtml(s.id)}')" 
-                class="px-2.5 py-1.5 text-xs font-semibold text-rose-300 hover:text-white bg-rose-950/50 hover:bg-rose-900 border border-rose-800/50 hover:border-rose-600 rounded-lg flex items-center space-x-1.5 transition-colors shadow-sm"
+                class="px-2.5 py-1.5 text-xs font-semibold text-rose-300 hover:text-white bg-rose-950/50 hover:bg-rose-900 border border-rose-800/50 hover:border-rose-600 rounded-lg flex items-center space-x-1.5 transition-colors "
                 title="Принудительно заблокировать этот компьютер"
               >
                 <i data-lucide="power" class="w-3.5 h-3.5 text-rose-400" aria-hidden="true"></i>
@@ -3992,10 +4009,10 @@
       if (digitEl) {
         if (isWeeklyCodeRevealed && hasCode) {
           digitEl.innerText = code[i] || "";
-          digitEl.className = "flex-1 max-w-[34px] h-11 flex items-center justify-center font-mono text-lg font-bold bg-[#161616] text-white border border-emerald-500/60 rounded-lg shadow-inner transition-colors";
+          digitEl.className = "flex-1 max-w-[34px] h-11 flex items-center justify-center font-mono text-lg font-bold bg-[#161616] text-white border border-emerald-500/60 rounded-lg  transition-colors";
         } else {
           digitEl.innerText = "*";
-          digitEl.className = "flex-1 max-w-[34px] h-11 flex items-center justify-center font-mono text-lg font-bold bg-[#161616] text-[#8c8c8c] border border-[#252525] rounded-lg shadow-inner transition-colors";
+          digitEl.className = "flex-1 max-w-[34px] h-11 flex items-center justify-center font-mono text-lg font-bold bg-[#161616] text-[#8c8c8c] border border-[#252525] rounded-lg  transition-colors";
         }
       }
     }
