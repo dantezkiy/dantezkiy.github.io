@@ -3461,14 +3461,20 @@
 
     pinError?.classList.add("hidden");
 
-    if (role === "master") {
-      btnMaster?.classList.remove("border-[#282828]", "bg-[#181818]", "text-[#a3a3a3]");
-      btnMaster?.classList.add("border-[#850000]/70", "bg-[#850000]/25", "text-white");
-      btnMaster?.setAttribute("aria-pressed", "true");
+    const activeBtnCls = "flex items-center space-x-2 p-2 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-1)] text-[11px] font-semibold transition-colors";
+    const inactiveBtnCls = "flex items-center space-x-2 p-2 rounded-lg border border-[var(--border)] bg-[var(--bg-raised)] text-[var(--text-3)] hover:text-[var(--text-1)] text-[11px] font-semibold transition-colors";
 
-      btnCollege?.classList.remove("border-[#850000]/60", "bg-[#850000]/20", "text-white");
-      btnCollege?.classList.add("border-[#282828]", "bg-[#181818]", "text-[#a3a3a3]");
-      btnCollege?.setAttribute("aria-pressed", "false");
+    if (role === "master") {
+      if (btnMaster) {
+        btnMaster.className = activeBtnCls;
+        btnMaster.setAttribute("aria-pressed", "true");
+        btnMaster.querySelector("svg, i")?.classList.add("text-[var(--accent)]");
+      }
+      if (btnCollege) {
+        btnCollege.className = inactiveBtnCls;
+        btnCollege.setAttribute("aria-pressed", "false");
+        btnCollege.querySelector("svg, i")?.classList.remove("text-[var(--accent)]");
+      }
 
       pinInputsContainer?.classList.add("hidden");
       pinInputsContainer?.classList.remove("flex");
@@ -3481,7 +3487,7 @@
       }
       if (badge) {
         badge.innerText = "ВЛАДЕЛЕЦ / МАСТЕР";
-        badge.className = "text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-[#850000]/25 text-[#f87171] border border-[#850000]/50";
+        badge.className = "text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-[var(--accent-muted)] text-[var(--text-1)] border border-[var(--accent-border)]";
       }
       if (pinScreen && !pinScreen.classList.contains("hidden")) {
         setTimeout(() => {
@@ -3492,13 +3498,16 @@
         }, 40);
       }
     } else {
-      btnCollege?.classList.remove("border-[#282828]", "bg-[#181818]", "text-[#a3a3a3]");
-      btnCollege?.classList.add("border-[#850000]/60", "bg-[#850000]/20", "text-white");
-      btnCollege?.setAttribute("aria-pressed", "true");
-
-      btnMaster?.classList.remove("border-[#850000]/70", "bg-[#850000]/25", "text-white");
-      btnMaster?.classList.add("border-[#282828]", "bg-[#181818]", "text-[#a3a3a3]");
-      btnMaster?.setAttribute("aria-pressed", "false");
+      if (btnCollege) {
+        btnCollege.className = activeBtnCls;
+        btnCollege.setAttribute("aria-pressed", "true");
+        btnCollege.querySelector("svg, i")?.classList.add("text-[var(--accent)]");
+      }
+      if (btnMaster) {
+        btnMaster.className = inactiveBtnCls;
+        btnMaster.setAttribute("aria-pressed", "false");
+        btnMaster.querySelector("svg, i")?.classList.remove("text-[var(--accent)]");
+      }
 
       masterContainer?.classList.add("hidden");
       masterContainer?.classList.remove("flex");
@@ -3511,7 +3520,7 @@
       }
       if (badge) {
         badge.innerText = "УЧЕБНЫЙ ПК";
-        badge.className = "text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-[#202020] text-[#a3a3a3] border border-[#303030]";
+        badge.className = "text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-[var(--bg-raised)] text-[var(--accent)] border border-[var(--border)]";
       }
       if (pinScreen && !pinScreen.classList.contains("hidden")) {
         setTimeout(() => document.getElementById("pin0")?.focus(), 40);

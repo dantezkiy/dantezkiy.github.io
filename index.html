@@ -34,8 +34,8 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 
   <!-- Base Styles & Compiled Tailwind CSS (Self-Hosted) -->
-  <link rel="stylesheet" href="styles.css?v=20261203_4">
-  <link rel="stylesheet" href="vendor/tailwind.css?v=20261203_4">
+  <link rel="stylesheet" href="styles.css?v=20261203_5">
+  <link rel="stylesheet" href="vendor/tailwind.css?v=20261203_5">
 
   <!-- Local Vendor Libraries (No external CDN script execution) -->
   <script src="vendor/lucide.min.js?v=0.460.0" defer></script>
@@ -87,13 +87,13 @@
           </button>
         </div>
 
-        <!-- Master login rows (Master mode: Supabase Auth email + password) -->
+        <!-- Master login rows (Master mode) -->
         <div class="hidden flex-col gap-2" id="masterPasswordContainer">
           <input
             type="email"
             id="masterEmailInput"
             autocomplete="email"
-            placeholder="Email владельца (Supabase Auth)"
+            placeholder="Почта"
             class="w-full h-12 px-4 rounded-[var(--radius-m)] bg-[var(--bg)] border border-[var(--border)] focus:border-[var(--accent)] focus:outline-none text-sm font-mono text-[var(--text-1)] placeholder-[var(--text-3)] transition-colors"
           >
           <div class="flex items-center gap-2">
@@ -101,7 +101,7 @@
               type="password"
               id="masterPasswordInput"
               autocomplete="current-password"
-              placeholder="Пароль владельца"
+              placeholder="Пароль"
               class="flex-1 min-w-0 h-12 px-4 rounded-[var(--radius-m)] bg-[var(--bg)] border border-[var(--border)] focus:border-[var(--accent)] focus:outline-none text-sm font-mono text-[var(--text-1)] placeholder-[var(--text-3)] transition-colors"
             >
             <button
@@ -120,14 +120,8 @@
           Неверный код доступа! Попробуйте снова.
         </div>
 
-        <!-- Options & Device Mode Selector -->
-        <div class="space-y-3 pt-1 text-xs text-left">
-          <div class="flex items-center space-x-2 text-[var(--text-3)] text-[11px] select-none">
-            <i data-lucide="shield" class="w-3.5 h-3.5 text-[var(--accent)] flex-shrink-0"></i>
-            <span>Ключи сессии хранятся только в памяти текущей вкладки (не записываются в localStorage).</span>
-          </div>
-
-          <!-- Device Mode Selector -->
+        <!-- Device Mode Selector -->
+        <div class="pt-1 text-xs text-left">
           <div class="p-3 rounded-[var(--radius-m)] bg-[var(--bg)] border border-[var(--border)] space-y-2">
             <div class="flex items-center justify-between">
               <span class="text-[11px] font-bold text-[var(--text-3)]">Режим этого устройства</span>
@@ -966,7 +960,7 @@
   </div>
 
   <!-- Load Data & Main Script -->
-  <script src="data.js?v=20261203_4" defer></script>
-  <script src="app.js?v=20261203_4" defer></script>
+  <script src="data.js?v=20261203_5" defer></script>
+  <script src="app.js?v=20261203_5" defer></script>
 </body>
 </html>
