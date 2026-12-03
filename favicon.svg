@@ -1,7 +1,35 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="12" fill="#111214"/>
-  <rect x="2" y="2" width="60" height="60" rx="10" stroke="#27292e" stroke-width="2"/>
-  <path d="M18 24h28a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4H18a4 4 0 0 1-4-4V28a4 4 0 0 1 4-4Z" stroke="#3b82f6" stroke-width="3.5" fill="#17181b"/>
-  <path d="M21 24l4-7h14l4 7" stroke="#3b82f6" stroke-width="3.5" stroke-linejoin="round"/>
-  <circle cx="42" cy="35" r="2.5" fill="#3b82f6"/>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="linear-gradient-1" x1="12" y1="12" x2="500" y2="500" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#141414"/>
+      <stop offset="0.55" stop-color="#050505"/>
+      <stop offset="1" stop-color="#000000"/>
+    </linearGradient>
+    <radialGradient id="radial-gradient-1" cx="256" cy="140" r="160" fx="256" fy="90" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.12"/>
+      <stop offset="0.55" stop-color="#a1a1aa" stop-opacity="0.04"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="linear-gradient-2" x1="132" y1="104" x2="388" y2="408" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.5" stop-color="#ededed"/>
+      <stop offset="1" stop-color="#a1a1aa"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-3" x1="241" y1="241" x2="271" y2="271" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d4d4d8"/>
+    </linearGradient>
+  </defs>
+  <title>Favicon_D</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="bg_squircle" d="M124 12 L388 12 C449.856 12 500 62.144 500 124 L500 388 C500 449.856 449.856 500 388 500 L124 500 C62.144 500 12 449.856 12 388 L12 124 C12 62.144 62.144 12 124 12 Z" fill="url(#linear-gradient-1)" stroke="#2e2e2e" stroke-width="8" stroke-miterlimit="10"/>
+    <path id="bg_rim" d="M124 22 L388 22 C444.333 22 490 67.667 490 124 L490 388 C490 444.333 444.333 490 388 490 L124 490 C67.667 490 22 444.333 22 388 L22 124 C22 67.667 67.667 22 124 22 Z" fill="none" stroke="#ffffff" stroke-width="2" stroke-miterlimit="10" opacity="0.16"/>
+    <ellipse id="ambient_glow" cx="256" cy="158" rx="200" ry="140" fill="url(#radial-gradient-1)"/>
+    <path id="d_outer" d="M132 128 C132 112 140 104 156 104 L244 104 C328 104 388 168 388 256 C388 344 328 408 244 408 L156 408 C140 408 132 400 132 384 Z M198 158 C191.333 158 188 161.333 188 168 L188 344 C188 350.667 191.333 354 198 354 L242 354 C294 354 330 314 330 256 C330 198 294 158 242 158 Z" fill="url(#linear-gradient-2)"/>
+    <circle id="disk_platter_ring" cx="256" cy="256" r="42" fill="#0a0a0a" stroke="#3f3f46" stroke-width="9" stroke-miterlimit="10"/>
+    <path id="disk_platter_highlight" d="M256 214 C279.196 214 298 232.804 298 256" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" stroke-miterlimit="10"/>
+    <circle id="disk_core_hub" cx="256" cy="256" r="15" fill="url(#linear-gradient-3)"/>
+    <path id="drive_led_bar" d="M231 444 L281 444 C283.761 444 286 446.239 286 449 L286 449 C286 451.761 283.761 454 281 454 L231 454 C228.239 454 226 451.761 226 449 L226 449 C226 446.239 228.239 444 231 444 Z" fill="#ededed" opacity="0.85"/>
+  </g>
 </svg>

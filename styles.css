@@ -1,19 +1,19 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 :root {
-  --bg: #111214;
-  --bg-raised: #17181b;
-  --bg-overlay: #1e2024;
-  --bg-hover: #25272c;
-  --border: #27292e;
-  --border-light: #32353c;
+  --bg: #000000;
+  --bg-raised: #0a0a0a;
+  --bg-overlay: #111111;
+  --bg-hover: #191919;
+  --border: #1f1f1f;
+  --border-light: #2e2e2e;
   --text-1: #f0f1f4;
   --text-2: #a0a4ad;
   --text-3: #6b707b;
-  --accent: #3b82f6;
-  --accent-light: #60a5fa;
-  --accent-muted: rgba(59,130,246,0.14);
-  --accent-border: rgba(59,130,246,0.34);
+  --accent: #ededed;
+  --accent-light: #ffffff;
+  --accent-muted: rgba(255,255,255,0.08);
+  --accent-border: rgba(255,255,255,0.18);
   --green: #30a46c;
   --green-muted: rgba(48,164,108,0.12);
   --red: #e5484d;
@@ -24,37 +24,6 @@
   --radius-m: 6px;
   --radius-l: 8px;
   --radius-xl: 8px;
-}
-
-[data-theme="raycast"] {
-  --accent: #ff6369;
-  --accent-light: #ff8186;
-  --accent-muted: rgba(255,99,105,0.14);
-  --accent-border: rgba(255,99,105,0.32);
-}
-[data-theme="vercel"] {
-  --bg: #000000;
-  --bg-raised: #0a0a0a;
-  --bg-overlay: #111111;
-  --bg-hover: #191919;
-  --border: #1f1f1f;
-  --border-light: #2e2e2e;
-  --accent: #ededed;
-  --accent-light: #ffffff;
-  --accent-muted: rgba(255,255,255,0.08);
-  --accent-border: rgba(255,255,255,0.18);
-}
-[data-theme="supabase"] {
-  --bg: #090909;
-  --bg-raised: #111111;
-  --bg-overlay: #171717;
-  --bg-hover: #1c1c1c;
-  --border: #222222;
-  --border-light: #2a2a2a;
-  --accent: #3ecf8e;
-  --accent-light: #62e4a8;
-  --accent-muted: rgba(62,207,142,0.12);
-  --accent-border: rgba(62,207,142,0.28);
 }
 
 .font-mono { font-family: 'IBM Plex Mono', monospace; }
@@ -410,12 +379,9 @@ html, body {
 }
 .btn-primary, .btn-tactile-primary {
   background: var(--accent);
-  color: #fff;
+  color: #000;
   border-color: var(--accent);
   font-weight: 600;
-}
-[data-theme="vercel"] .btn-primary, [data-theme="vercel"] .btn-tactile-primary {
-  color: #000;
 }
 .btn-primary:hover, .btn-tactile-primary:hover {
   filter: brightness(1.15);
@@ -428,54 +394,6 @@ html, body {
 .btn-ghost:hover, .btn-tactile-secondary:hover {
   background: var(--bg-hover);
   color: var(--text-1);
-}
-
-/* Theme switcher strip */
-.theme-strip {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  background: var(--bg-raised);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-s);
-  padding: 2px;
-}
-.theme-strip button {
-  padding: 4px 8px;
-  border-radius: 4px;
-  border: none;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  background: transparent;
-  color: var(--text-3);
-  font-size: 11px;
-  font-weight: 500;
-  font-family: inherit;
-  transition-property: color, background-color, border-color, opacity;
-  transition-duration: 150ms;
-}
-.theme-strip button .dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  border: 1.5px solid var(--border);
-  transition-property: color, background-color, border-color, opacity;
-  transition-duration: 150ms;
-  flex-shrink: 0;
-}
-.theme-strip button.active {
-  background: var(--bg-hover);
-  color: var(--text-1);
-  font-weight: 600;
-}
-.theme-strip button.active .dot {
-  border-color: transparent;
-  outline: 2px solid var(--accent); outline-offset: 1px;
-}
-.theme-strip button:hover:not(.active) {
-  color: var(--text-2);
 }
 
 /* Content Area */

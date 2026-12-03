@@ -108,23 +108,6 @@
     return null;
   }
 
-  function setTheme(name) {
-    if (name === "cobalt" || name === "linear" || !name) {
-      name = "cobalt";
-      document.documentElement.removeAttribute("data-theme");
-    } else if (["raycast", "vercel", "supabase"].includes(name)) {
-      document.documentElement.setAttribute("data-theme", name);
-    } else {
-      name = "cobalt";
-      document.documentElement.removeAttribute("data-theme");
-    }
-    localStorage.setItem("disk_theme", name);
-    document.querySelectorAll(".theme-strip button").forEach((b) => {
-      b.classList.toggle("active", b.dataset.theme === name);
-    });
-    initIcons();
-  }
-
   function trapFocus(modalEl) {
     if (!modalEl) return;
     releaseFocus();
@@ -427,7 +410,8 @@
   window.alert = (msg) => customAlert({ message: String(msg) });
 
   window.addEventListener("DOMContentLoaded", async () => {
-    setTheme(localStorage.getItem("disk_theme") || "cobalt");
+    document.documentElement.removeAttribute("data-theme");
+    localStorage.removeItem("disk_theme");
     setupDelegatedEvents();
     setupInputHandlers();
     setupCustomDialogBackdrop();
@@ -2195,7 +2179,7 @@
               <button 
                 type="button"
                 data-action="trigger-upload"
-                class="mt-4 px-4 py-2.5 btn-tactile-primary text-white rounded-md text-xs font-bold font-semibold inline-flex items-center space-x-1.5"
+                class="mt-4 px-4 py-2.5 btn-tactile-primary text-black rounded-md text-xs font-bold font-semibold inline-flex items-center space-x-1.5"
               >
                 <i data-lucide="upload" class="w-3.5 h-3.5" aria-hidden="true"></i>
                 <span>Загрузить файлы в «${escapeHtml(sub.name)}»</span>
@@ -2274,7 +2258,7 @@
               <button 
                 type="button"
                 data-action="open-create-subfolder"
-                class="px-4 py-2.5 btn-tactile-primary text-white rounded-md text-xs font-bold font-semibold inline-flex items-center space-x-1.5"
+                class="px-4 py-2.5 btn-tactile-primary text-black rounded-md text-xs font-bold font-semibold inline-flex items-center space-x-1.5"
               >
                 <i data-lucide="folder-plus" class="w-3.5 h-3.5" aria-hidden="true"></i>
                 <span>Создать папку</span>
@@ -2375,7 +2359,7 @@
             <button 
               type="button"
               data-action="trigger-upload"
-              class="mt-4 px-4 py-2.5 btn-tactile-primary text-white rounded-md text-xs font-bold font-semibold inline-flex items-center space-x-1.5"
+              class="mt-4 px-4 py-2.5 btn-tactile-primary text-black rounded-md text-xs font-bold font-semibold inline-flex items-center space-x-1.5"
             >
               <i data-lucide="upload" class="w-3.5 h-3.5" aria-hidden="true"></i>
               <span>Загрузить первый файл</span>
@@ -3388,7 +3372,7 @@
             type="button"
             data-action="download-file"
             data-file-id="${safeId}"
-            class="px-4 py-2 btn-tactile-primary text-white rounded-md text-xs font-bold font-semibold inline-flex items-center space-x-1.5"
+            class="px-4 py-2 btn-tactile-primary text-black rounded-md text-xs font-bold font-semibold inline-flex items-center space-x-1.5"
           >
             <i data-lucide="download" class="w-3.5 h-3.5" aria-hidden="true"></i>
             <span>Скачать файл</span>
@@ -4210,9 +4194,6 @@
       case "set-device-role":
         setDeviceRoleUI(actionEl.dataset.role || "college");
         break;
-      case "set-theme":
-        setTheme(actionEl.dataset.theme || "cobalt");
-        break;
       case "select-subject":
         selectSubject(actionEl.dataset.subjectId || "ALL");
         break;
@@ -4457,7 +4438,6 @@
     }
   }
 
-  window.setTheme = setTheme;
   window.handlePinSubmit = handlePinSubmit;
   window.handleLock = handleLock;
   window.togglePinVisibility = togglePinVisibility;

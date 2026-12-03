@@ -9,7 +9,7 @@
   
   <meta name="description" content="Личный Студенческий Диск: защищённое персональное облачное хранилище учебных материалов, лекций, лабораторных работ и архивов по предметам.">
   <meta name="author" content="DanteZkiy">
-  <meta name="theme-color" content="#111214">
+  <meta name="theme-color" content="#000000">
   <meta name="robots" content="noindex, nofollow">
 
   <!-- Open Graph / Meta -->
@@ -26,7 +26,7 @@
   <meta name="twitter:image" content="https://dantezkiysite.netlify.app/og-cover.png">
 
   <link rel="canonical" href="https://dantezkiysite.netlify.app/">
-  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261203_4">
 
   <!-- Google Fonts: IBM Plex Sans & IBM Plex Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -34,8 +34,8 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 
   <!-- Base Styles & Compiled Tailwind CSS (Self-Hosted) -->
-  <link rel="stylesheet" href="styles.css?v=20261202_2">
-  <link rel="stylesheet" href="vendor/tailwind.css?v=20261202_2">
+  <link rel="stylesheet" href="styles.css?v=20261203_4">
+  <link rel="stylesheet" href="vendor/tailwind.css?v=20261203_4">
 
   <!-- Local Vendor Libraries (No external CDN script execution) -->
   <script src="vendor/lucide.min.js?v=0.460.0" defer></script>
@@ -269,26 +269,6 @@
 
         <!-- Right Header Actions -->
         <div class="header-actions">
-          
-          <!-- Theme Switcher -->
-          <div class="theme-strip">
-            <button type="button" class="active" data-action="set-theme" data-theme="cobalt" title="Стиль Cobalt">
-              <span class="dot" style="background:#3b82f6; color:#3b82f6"></span>
-              <span class="hidden sm:inline">Cobalt</span>
-            </button>
-            <button type="button" data-action="set-theme" data-theme="raycast" title="Стиль Raycast">
-              <span class="dot" style="background:#ff6369; color:#ff6369"></span>
-              <span class="hidden sm:inline">Raycast</span>
-            </button>
-            <button type="button" data-action="set-theme" data-theme="vercel" title="Стиль Vercel">
-              <span class="dot" style="background:#ededed; color:#ededed"></span>
-              <span class="hidden sm:inline">Vercel</span>
-            </button>
-            <button type="button" data-action="set-theme" data-theme="supabase" title="Стиль Supabase">
-              <span class="dot" style="background:#3ecf8e; color:#3ecf8e"></span>
-              <span class="hidden sm:inline">Supabase</span>
-            </button>
-          </div>
 
           <!-- Code to Email / Master Widget -->
           <div id="masterWeeklyCodeWidget" class="hidden sm:flex items-center">
@@ -313,7 +293,7 @@
             title="Управление сессиями и устройствами"
           >
             <i data-lucide="monitor" class="w-4 h-4"></i>
-            <span id="activeSessionsCountBadge" class="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[var(--accent)] text-white text-[9px] font-mono font-bold flex items-center justify-center">1</span>
+            <span id="activeSessionsCountBadge" class="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[var(--accent)] text-black text-[9px] font-mono font-bold flex items-center justify-center">1</span>
           </button>
 
           <!-- Lock Button -->
@@ -470,7 +450,7 @@
         <button type="button" data-action="close-select-upload-modal" class="px-4 py-2 btn-tactile-secondary text-[var(--text-2)] rounded-lg text-xs font-medium">
           Отмена
         </button>
-        <button type="button" data-action="confirm-upload-subject" class="px-5 py-2 btn-tactile-primary text-white rounded-lg text-xs font-bold">
+        <button type="button" data-action="confirm-upload-subject" class="px-5 py-2 btn-tactile-primary text-black rounded-lg text-xs font-bold">
           Загрузить
         </button>
       </div>
@@ -511,7 +491,7 @@
         <button type="button" data-action="close-create-subject" class="px-4 py-2 btn-tactile-secondary text-[var(--text-2)] rounded-lg text-xs font-medium">
           Отмена
         </button>
-        <button type="button" data-action="submit-create-subject" class="px-5 py-2 btn-tactile-primary text-white rounded-lg text-xs font-bold">
+        <button type="button" data-action="submit-create-subject" class="px-5 py-2 btn-tactile-primary text-black rounded-lg text-xs font-bold">
           Создать
         </button>
       </div>
@@ -552,7 +532,7 @@
         <button type="button" data-action="close-rename-subject" class="px-4 py-2 btn-tactile-secondary text-[var(--text-2)] rounded-lg text-xs font-medium">
           Отмена
         </button>
-        <button type="button" data-action="submit-rename-subject" class="px-5 py-2 btn-tactile-primary text-white rounded-lg text-xs font-bold">
+        <button type="button" data-action="submit-rename-subject" class="px-5 py-2 btn-tactile-primary text-black rounded-lg text-xs font-bold">
           Сохранить
         </button>
       </div>
@@ -594,7 +574,7 @@
         <button type="button" data-action="close-create-subfolder" class="px-4 py-2 btn-tactile-secondary text-[var(--text-2)] rounded-lg text-xs font-medium">
           Отмена
         </button>
-        <button type="button" data-action="submit-create-subfolder" class="px-5 py-2 btn-tactile-primary text-white rounded-lg text-xs font-bold">
+        <button type="button" data-action="submit-create-subfolder" class="px-5 py-2 btn-tactile-primary text-black rounded-lg text-xs font-bold">
           Создать
         </button>
       </div>
@@ -635,7 +615,7 @@
         <button type="button" data-action="close-rename-subfolder" class="px-4 py-2 btn-tactile-secondary text-[var(--text-2)] rounded-lg text-xs font-medium">
           Отмена
         </button>
-        <button type="button" data-action="submit-rename-subfolder" class="px-5 py-2 btn-tactile-primary text-white rounded-lg text-xs font-bold">
+        <button type="button" data-action="submit-rename-subfolder" class="px-5 py-2 btn-tactile-primary text-black rounded-lg text-xs font-bold">
           Сохранить
         </button>
       </div>
@@ -672,7 +652,7 @@
         <button type="button" data-action="close-move-file" class="px-4 py-2 btn-tactile-secondary text-[var(--text-2)] rounded-lg text-xs font-medium">
           Отмена
         </button>
-        <button type="button" data-action="submit-move-file" class="px-5 py-2 btn-tactile-primary text-white rounded-lg text-xs font-bold">
+        <button type="button" data-action="submit-move-file" class="px-5 py-2 btn-tactile-primary text-black rounded-lg text-xs font-bold">
           Переместить
         </button>
       </div>
@@ -702,7 +682,7 @@
           </div>
         </div>
         <div class="flex items-center space-x-2 flex-shrink-0">
-          <button type="button" id="previewDownloadBtn" class="px-3 py-1.5 btn-tactile-primary text-white rounded-lg text-xs font-bold flex items-center space-x-1" aria-label="Скачать файл">
+          <button type="button" id="previewDownloadBtn" class="px-3 py-1.5 btn-tactile-primary text-black rounded-lg text-xs font-bold flex items-center space-x-1" aria-label="Скачать файл">
             <i data-lucide="download" class="w-3.5 h-3.5" aria-hidden="true"></i>
             <span class="hidden sm:inline">Скачать</span>
           </button>
@@ -920,7 +900,7 @@
         <button 
           type="button" 
           data-action="copy-weekly-code"
-          class="w-full py-2.5 btn-tactile-primary text-white rounded-md text-xs font-bold flex items-center justify-center space-x-2"
+          class="w-full py-2.5 btn-tactile-primary text-black rounded-md text-xs font-bold flex items-center justify-center space-x-2"
         >
           <i data-lucide="copy" class="w-3.5 h-3.5" aria-hidden="true"></i>
           <span>Скопировать код</span>
@@ -977,7 +957,7 @@
         <button id="dialogCancelBtn" type="button" class="px-4 py-2 btn-tactile-secondary text-[var(--text-2)] hover:text-white rounded-lg text-xs font-semibold hidden">
           Отмена
         </button>
-        <button id="dialogConfirmBtn" type="button" class="px-5 py-2 btn-tactile-primary text-white rounded-lg text-xs font-bold">
+        <button id="dialogConfirmBtn" type="button" class="px-5 py-2 btn-tactile-primary text-black rounded-lg text-xs font-bold">
           ОК
         </button>
       </div>
@@ -986,7 +966,7 @@
   </div>
 
   <!-- Load Data & Main Script -->
-  <script src="data.js?v=20261203_3" defer></script>
-  <script src="app.js?v=20261203_3" defer></script>
+  <script src="data.js?v=20261203_4" defer></script>
+  <script src="app.js?v=20261203_4" defer></script>
 </body>
 </html>
