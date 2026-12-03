@@ -2,6 +2,8 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://kismrqmcvzdavbxueghc.supabase.co; media-src 'self' blob: https://kismrqmcvzdavbxueghc.supabase.co; frame-src 'self' blob: https://kismrqmcvzdavbxueghc.supabase.co; connect-src 'self' https://kismrqmcvzdavbxueghc.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self';">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes">
   <title>Студенческий Диск: Персональное облако</title>
   
@@ -24,828 +26,21 @@
   <meta name="twitter:image" content="https://dantezkiysite.netlify.app/og-cover.png">
 
   <link rel="canonical" href="https://dantezkiysite.netlify.app/">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
 
   <!-- Google Fonts: IBM Plex Sans & IBM Plex Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
+  <!-- Base Styles & Compiled Tailwind CSS (Self-Hosted) -->
+  <link rel="stylesheet" href="styles.css?v=20261202_2">
+  <link rel="stylesheet" href="vendor/tailwind.css?v=20261202_2">
 
-  <!-- Lucide Icons -->
-  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
-
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-    :root {
-      --bg: #111214;
-      --bg-raised: #17181b;
-      --bg-overlay: #1e2024;
-      --bg-hover: #25272c;
-      --border: #27292e;
-      --border-light: #32353c;
-      --text-1: #f0f1f4;
-      --text-2: #a0a4ad;
-      --text-3: #6b707b;
-      --accent: #3b82f6;
-      --accent-light: #60a5fa;
-      --accent-muted: rgba(59,130,246,0.14);
-      --accent-border: rgba(59,130,246,0.34);
-      --green: #30a46c;
-      --green-muted: rgba(48,164,108,0.12);
-      --red: #e5484d;
-      --red-muted: rgba(229,72,77,0.12);
-      --amber: #f5a623;
-      --amber-muted: rgba(245,166,35,0.12);
-      --radius-s: 4px;
-      --radius-m: 6px;
-      --radius-l: 8px;
-      --radius-xl: 8px;
-    }
-
-    [data-theme="raycast"] {
-      --accent: #ff6369;
-      --accent-light: #ff8186;
-      --accent-muted: rgba(255,99,105,0.14);
-      --accent-border: rgba(255,99,105,0.32);
-    }
-    [data-theme="vercel"] {
-      --bg: #000000;
-      --bg-raised: #0a0a0a;
-      --bg-overlay: #111111;
-      --bg-hover: #191919;
-      --border: #1f1f1f;
-      --border-light: #2e2e2e;
-      --accent: #ededed;
-      --accent-light: #ffffff;
-      --accent-muted: rgba(255,255,255,0.08);
-      --accent-border: rgba(255,255,255,0.18);
-    }
-    [data-theme="supabase"] {
-      --bg: #090909;
-      --bg-raised: #111111;
-      --bg-overlay: #171717;
-      --bg-hover: #1c1c1c;
-      --border: #222222;
-      --border-light: #2a2a2a;
-      --accent: #3ecf8e;
-      --accent-light: #62e4a8;
-      --accent-muted: rgba(62,207,142,0.12);
-      --accent-border: rgba(62,207,142,0.28);
-    }
-
-    .font-mono { font-family: 'IBM Plex Mono', monospace; }
-    html, body {
-      height: 100%;
-      background: var(--bg);
-      color: var(--text-1);
-      font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-      line-height: 1.5;
-      -webkit-font-smoothing: antialiased;
-      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-      overflow: hidden;
-      transition: background 0.25s, color 0.25s;
-    }
-
-    /* Scrollbars */
-    ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: var(--border-light); border-radius: 99px; }
-    ::-webkit-scrollbar-thumb:hover { background: var(--text-3); }
-
-    /* Layout Shell */
-    .shell {
-      display: flex;
-      height: 100vh;
-      overflow: hidden;
-      position: relative;
-    }
-    .sidebar {
-      width: 270px;
-      border-right: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      background: var(--bg);
-      flex-shrink: 0;
-      transition: width 0.2s;
-    }
-    .main {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-      min-width: 0;
-      background: var(--bg);
-    }
-
-    /* Sidebar Components */
-    .sidebar-header {
-      padding: 18px 20px 14px;
-      border-bottom: 1px solid var(--border);
-    }
-    .sidebar-nav {
-      flex: 1;
-      overflow-y: auto;
-      padding: 12px 10px;
-    }
-    .sidebar-footer {
-      padding: 14px 16px;
-      border-top: 1px solid var(--border);
-      background: var(--bg);
-    }
-
-    .logo-row {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      cursor: pointer;
-    }
-    .logo-icon {
-      width: 36px;
-      height: 36px;
-      border-radius: var(--radius-m);
-      background: var(--accent-muted);
-      border: 1px solid var(--accent-border);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: var(--accent);
-      flex-shrink: 0;
-    }
-    .logo-text {
-      font-size: 14px;
-      font-weight: 700;
-      letter-spacing: -0.3px;
-      color: var(--text-1);
-    }
-    .logo-sub {
-      font-size: 11px;
-      color: var(--text-3);
-      margin-top: 0;
-    }
-
-    .nav-section-label {
-      font-size: 11px;
-      font-weight: 600;
-      color: var(--text-3);
-      letter-spacing: 0;
-      padding: 14px 10px 6px;
-    }
-    .nav-item {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 8px 10px;
-      border-radius: var(--radius-s);
-      cursor: pointer;
-      font-size: 13px;
-      font-weight: 500;
-      color: var(--text-2);
-      transition-property: color, background-color, border-color, opacity;
-      transition-duration: 150ms;
-      position: relative;
-      border: 1px solid transparent;
-      user-select: none;
-    }
-    .nav-item:hover {
-      background: var(--bg-hover);
-      color: var(--text-1);
-    }
-    .nav-item.active {
-      background: var(--bg-overlay);
-      color: var(--text-1);
-      border-color: var(--border);
-      font-weight: 600;
-    }
-    .nav-item.active::before {
-      content: '';
-      position: absolute;
-      left: -11px;
-      top: 50%;
-      transform: translateY(-50%);
-      width: 3px;
-      height: 16px;
-      border-radius: 0 3px 3px 0;
-      background: var(--accent);
-    }
-    .nav-item .icon {
-      width: 16px;
-      height: 16px;
-      opacity: 0.7;
-      flex-shrink: 0;
-    }
-    .nav-item.active .icon {
-      opacity: 1;
-      color: var(--accent);
-    }
-    .nav-count {
-      margin-left: auto;
-      font-size: 11px;
-      font-weight: 500;
-      font-family: 'IBM Plex Mono', monospace;
-      color: var(--text-3);
-      min-width: 20px;
-      text-align: right;
-    }
-    .nav-actions {
-      margin-left: auto;
-      display: flex;
-      gap: 2px;
-      opacity: 0;
-      transition: opacity 0.12s;
-    }
-    .nav-item:hover .nav-actions {
-      opacity: 1;
-    }
-    .nav-item:hover .nav-count {
-      display: none;
-    }
-    .nav-action-btn {
-      width: 22px;
-      height: 22px;
-      border-radius: 4px;
-      border: none;
-      background: transparent;
-      color: var(--text-3);
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition-property: color, background-color, border-color, opacity;
-      transition-duration: 150ms;
-    }
-    .nav-action-btn:hover {
-      background: var(--bg-hover);
-      color: var(--text-1);
-    }
-    .nav-action-btn.danger:hover {
-      color: var(--red);
-    }
-
-    .add-subject-btn {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      width: 100%;
-      padding: 7px 10px;
-      border-radius: var(--radius-s);
-      font-size: 12px;
-      font-weight: 500;
-      color: var(--text-3);
-      cursor: pointer;
-      border: 1px dashed var(--border);
-      background: transparent;
-      transition-property: color, background-color, border-color, opacity;
-      transition-duration: 150ms;
-      margin-top: 8px;
-    }
-    .add-subject-btn:hover {
-      border-color: var(--accent-border);
-      color: var(--accent);
-      background: var(--accent-muted);
-    }
-
-    /* Storage meter */
-    .storage-meter {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .storage-bar-bg {
-      height: 4px;
-      border-radius: 99px;
-      background: var(--border);
-      overflow: hidden;
-    }
-    .storage-bar-fill {
-      height: 100%;
-      border-radius: 99px;
-      background: var(--accent);
-      transition: width 0.4s;
-    }
-    .storage-labels {
-      display: flex;
-      justify-content: space-between;
-      font-size: 11px;
-      color: var(--text-3);
-    }
-    .storage-labels span:first-child {
-      font-family: 'IBM Plex Mono', monospace;
-      color: var(--text-2);
-    }
-
-    /* Main Header */
-    .main-header {
-      padding: 0 28px;
-      height: 56px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      border-bottom: 1px solid var(--border);
-      flex-shrink: 0;
-      background: var(--bg);
-    }
-    .search-box {
-      flex: 1;
-      max-width: 400px;
-      position: relative;
-    }
-    .search-box input {
-      width: 100%;
-      height: 34px;
-      border-radius: var(--radius-s);
-      background: var(--bg-raised);
-      border: 1px solid var(--border);
-      padding: 0 36px 0 32px;
-      font-size: 13px;
-      color: var(--text-1);
-      font-family: inherit;
-      outline: none;
-      transition: border 0.15s;
-    }
-    .search-box input::placeholder {
-      color: var(--text-3);
-    }
-    .search-box input:focus {
-      border-color: var(--accent-border);
-    }
-    .search-box .search-icon {
-      position: absolute;
-      left: 10px;
-      top: 50%;
-      transform: translateY(-50%);
-      width: 14px;
-      height: 14px;
-      color: var(--text-3);
-    }
-    .kbd {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      height: 20px;
-      min-width: 20px;
-      padding: 0 5px;
-      font-size: 10px;
-      font-family: 'IBM Plex Mono', monospace;
-      font-weight: 500;
-      color: var(--text-3);
-      background: var(--bg-overlay);
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      line-height: 1;
-    }
-    .search-box .kbd {
-      position: absolute;
-      right: 8px;
-      top: 50%;
-      transform: translateY(-50%);
-    }
-
-    .header-actions {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-shrink: 0;
-    }
-    .icon-btn {
-      width: 34px;
-      height: 34px;
-      border-radius: var(--radius-s);
-      background: transparent;
-      border: 1px solid var(--border);
-      color: var(--text-2);
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition-property: color, background-color, border-color, opacity;
-      transition-duration: 150ms;
-    }
-    .icon-btn:hover {
-      background: var(--bg-hover);
-      color: var(--text-1);
-      border-color: var(--border-light);
-    }
-
-    /* Buttons */
-    .btn {
-      height: 34px;
-      padding: 0 14px;
-      border-radius: var(--radius-s);
-      font-size: 13px;
-      font-weight: 500;
-      font-family: inherit;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      border: 1px solid transparent;
-      transition-property: color, background-color, border-color, opacity;
-      transition-duration: 150ms;
-      white-space: nowrap;
-    }
-    .btn-primary, .btn-tactile-primary {
-      background: var(--accent);
-      color: #fff;
-      border-color: var(--accent);
-      font-weight: 600;
-    }
-    [data-theme="vercel"] .btn-primary, [data-theme="vercel"] .btn-tactile-primary {
-      color: #000;
-    }
-    .btn-primary:hover, .btn-tactile-primary:hover {
-      filter: brightness(1.15);
-    }
-    .btn-ghost, .btn-tactile-secondary {
-      background: transparent;
-      color: var(--text-2);
-      border: 1px solid var(--border);
-    }
-    .btn-ghost:hover, .btn-tactile-secondary:hover {
-      background: var(--bg-hover);
-      color: var(--text-1);
-    }
-
-    /* Theme switcher strip */
-    .theme-strip {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      background: var(--bg-raised);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-s);
-      padding: 2px;
-    }
-    .theme-strip button {
-      padding: 4px 8px;
-      border-radius: 4px;
-      border: none;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      background: transparent;
-      color: var(--text-3);
-      font-size: 11px;
-      font-weight: 500;
-      font-family: inherit;
-      transition-property: color, background-color, border-color, opacity;
-      transition-duration: 150ms;
-    }
-    .theme-strip button .dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      border: 1.5px solid var(--border);
-      transition-property: color, background-color, border-color, opacity;
-      transition-duration: 150ms;
-      flex-shrink: 0;
-    }
-    .theme-strip button.active {
-      background: var(--bg-hover);
-      color: var(--text-1);
-      font-weight: 600;
-    }
-    .theme-strip button.active .dot {
-      border-color: transparent;
-      outline: 2px solid var(--accent); outline-offset: 1px;
-    }
-    .theme-strip button:hover:not(.active) {
-      color: var(--text-2);
-    }
-
-    /* Content Area */
-    .content {
-      flex: 1;
-      overflow-y: auto;
-      padding: 24px 28px;
-    }
-    .content-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 16px;
-    }
-    .breadcrumb {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 13px;
-    }
-    .breadcrumb-seg {
-      color: var(--text-3);
-    }
-    .breadcrumb-seg.current {
-      color: var(--text-1);
-      font-weight: 600;
-    }
-    .breadcrumb-sep {
-      color: var(--text-3);
-      font-size: 11px;
-    }
-    .file-count {
-      font-size: 12px;
-      color: var(--text-3);
-    }
-
-    .content-toolbar {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 24px;
-      flex-wrap: wrap;
-    }
-    .view-toggle {
-      display: flex;
-      height: 32px;
-      border-radius: var(--radius-s);
-      overflow: hidden;
-      border: 1px solid var(--border);
-      background: var(--bg-raised);
-    }
-    .view-toggle button {
-      width: 32px;
-      height: 100%;
-      border: none;
-      background: transparent;
-      color: var(--text-3);
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition-property: color, background-color, border-color, opacity;
-      transition-duration: 150ms;
-    }
-    .view-toggle button.active {
-      background: var(--bg-overlay);
-      color: var(--text-1);
-    }
-    .view-toggle button:hover:not(.active) {
-      color: var(--text-2);
-    }
-
-    .sort-pill {
-      height: 32px;
-      padding: 0 10px;
-      border-radius: var(--radius-s);
-      font-size: 12px;
-      font-weight: 500;
-      font-family: inherit;
-      background: var(--bg-raised);
-      border: 1px solid var(--border);
-      color: var(--text-2);
-      outline: none;
-      cursor: pointer;
-    }
-
-    /* Drop Zone */
-    .drop-zone {
-      border: 1px dashed var(--border-light);
-      border-radius: var(--radius-l);
-      padding: 28px;
-      text-align: center;
-      cursor: pointer;
-      transition-property: color, background-color, border-color, opacity;
-      transition-duration: 150ms;
-      margin-bottom: 24px;
-      background: var(--bg-raised);
-    }
-    .drop-zone:hover {
-      border-color: var(--accent-border);
-      background: var(--accent-muted);
-    }
-    .drop-zone-icon {
-      width: 42px;
-      height: 42px;
-      border-radius: var(--radius-m);
-      background: var(--bg-overlay);
-      border: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      margin: 0 auto 10px;
-      color: var(--accent);
-      transition-property: color, background-color, border-color, opacity;
-      transition-duration: 150ms;
-    }
-    .drop-zone:hover .drop-zone-icon {
-      background: var(--accent-muted);
-      border-color: var(--accent-border);
-    }
-    .drop-zone p {
-      font-size: 13px;
-      font-weight: 500;
-      color: var(--text-2);
-    }
-    .drop-zone .hint {
-      font-size: 11px;
-      color: var(--text-3);
-      margin-top: 4px;
-    }
-
-    /* File Grid & Cards */
-    .file-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-      gap: 12px;
-    }
-    .file-card {
-      background: var(--bg-raised);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-m);
-      padding: 16px;
-      cursor: pointer;
-      transition-property: color, background-color, border-color, opacity;
-      transition-duration: 150ms;
-      position: relative;
-    }
-    .file-card:hover {
-      border-color: var(--border-light);
-      background: var(--bg-overlay);
-    }
-    .file-card-icon {
-      width: 40px;
-      height: 40px;
-      border-radius: var(--radius-s);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      margin-bottom: 14px;
-      font-size: 12px;
-      font-weight: 700;
-      font-family: 'IBM Plex Mono', monospace;
-      }
-    .file-card-icon.pdf { background: #e5484d20; color: #e5484d; }
-    .file-card-icon.doc, .file-card-icon.docx { background: #3b82f620; color: #3b82f6; }
-    .file-card-icon.psd { background: #3b82f620; color: #60a5fa; }
-    .file-card-icon.zip, .file-card-icon.archive { background: #f5a62320; color: #f5a623; }
-    .file-card-icon.img, .file-card-icon.image { background: #30a46c20; color: #30a46c; }
-    .file-card-icon.code { background: #06b6d420; color: #06b6d4; }
-    .file-card-icon.file { background: #37415120; color: #9ca3af; }
-
-    .file-card-name {
-      font-size: 13px;
-      font-weight: 500;
-      color: var(--text-1);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      margin-bottom: 6px;
-    }
-    .file-card-meta {
-      font-size: 11px;
-      color: var(--text-3);
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .file-card-actions {
-      position: absolute;
-      top: 12px;
-      right: 12px;
-      display: flex;
-      gap: 4px;
-      opacity: 0;
-      transition: opacity 0.1s;
-    }
-    .file-card:hover .file-card-actions {
-      opacity: 1;
-    }
-    .file-card-actions button {
-      width: 26px;
-      height: 26px;
-      border-radius: var(--radius-s);
-      border: 1px solid var(--border);
-      background: var(--bg-overlay);
-      color: var(--text-3);
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition-property: color, background-color, border-color, opacity;
-      transition-duration: 150ms;
-    }
-    .file-card-actions button:hover {
-      color: var(--text-1);
-      background: var(--bg-hover);
-    }
-    .file-card-actions button.danger:hover {
-      color: var(--red);
-    }
-
-    /* PIN Screen */
-    .pin-screen {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 100vh;
-      background: var(--bg);
-      padding: 20px;
-    }
-    .pin-box {
-      width: 100%;
-      max-width: 460px;
-      background: var(--bg-raised);
-      border: 1px solid var(--border-light);
-      border-radius: var(--radius-xl);
-      padding: 32px 24px;
-      text-align: center;
-    }
-    .pin-logo {
-      width: 52px;
-      height: 52px;
-      border-radius: var(--radius-l);
-      background: var(--accent-muted);
-      border: 1px solid var(--accent-border);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      margin: 0 auto 20px;
-      color: var(--accent);
-    }
-    .pin-title {
-      font-size: 20px;
-      font-weight: 700;
-      letter-spacing: -0.4px;
-      margin-bottom: 6px;
-    }
-    .pin-subtitle {
-      font-size: 13px;
-      color: var(--text-3);
-      margin-bottom: 24px;
-    }
-    .pin-input-row {
-      display: flex;
-      gap: 10px;
-      justify-content: center;
-      margin-bottom: 20px;
-    }
-    .pin-digit {
-      flex: 1 1 0%;
-      min-width: 0;
-      max-width: 40px;
-      height: 48px;
-      border-radius: var(--radius-m);
-      background: var(--bg);
-      border: 1px solid var(--border);
-      text-align: center;
-      font-size: 18px;
-      font-weight: 700;
-      font-family: 'IBM Plex Mono', monospace;
-      color: var(--text-1);
-      outline: none;
-      caret-color: var(--accent);
-      transition: border 0.15s;
-    }
-    .pin-digit:focus {
-      border-color: var(--accent);
-    }
-
-    /* Toast */
-    .toast-container {
-      position: fixed;
-      bottom: 20px;
-      right: 20px;
-      z-index: 500;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      pointer-events: none;
-      max-width: 360px;
-    }
-    .toast {
-      pointer-events: auto;
-      padding: 12px 16px;
-      border-radius: var(--radius-m);
-      background: var(--bg-raised);
-      border: 1px solid var(--border);
-      font-size: 13px;
-      font-weight: 500;
-      color: var(--text-1);
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      box-shadow: 0 8px 30px rgba(0,0,0,0.4);
-      animation: toast-in 0.25s ease;
-    }
-    .toast.success { border-color: rgba(48,164,108,0.3); }
-    .toast.success .toast-dot { background: var(--green); }
-    .toast.error { border-color: rgba(229,72,77,0.3); }
-    .toast.error .toast-dot { background: var(--red); }
-    .toast-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      flex-shrink: 0;
-      background: var(--text-3);
-    }
-    @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-    .toast.hiding { animation: toast-out 0.2s ease forwards; }
-    @keyframes toast-out { to { opacity: 0; transform: translateY(8px); } }
-  </style>
+  <!-- Local Vendor Libraries (No external CDN script execution) -->
+  <script src="vendor/lucide.min.js?v=0.460.0" defer></script>
+  <script src="vendor/purify.min.js?v=3.2.4" defer></script>
+  <script src="vendor/supabase.js?v=2" defer></script>
 </head>
 <body>
 
@@ -868,7 +63,7 @@
       <h2 id="pinScreenTitle" class="pin-title">Введите код доступа</h2>
       <p class="pin-subtitle">Личное облачное хранилище материалов и лабораторных работ</p>
 
-      <form id="pinForm" onsubmit="return false;" class="space-y-4">
+      <form id="pinForm" class="space-y-4">
         
         <!-- Digits row (College mode, 8 digits) -->
         <div class="flex items-center justify-center gap-1.5" id="pinInputsContainer">
@@ -892,24 +87,33 @@
           </button>
         </div>
 
-        <!-- Master password row (Master mode) -->
-        <div class="hidden items-center gap-2" id="masterPasswordContainer">
+        <!-- Master login rows (Master mode: Supabase Auth email + password) -->
+        <div class="hidden flex-col gap-2" id="masterPasswordContainer">
           <input
-            type="password"
-            id="masterPasswordInput"
-            autocomplete="current-password"
-            placeholder="Введите мастер-пароль"
-            class="flex-1 min-w-0 h-14 px-4 rounded-[var(--radius-m)] bg-[var(--bg)] border border-[var(--border)] focus:border-[var(--accent)] focus:outline-none text-sm font-mono text-[var(--text-1)] placeholder-[var(--text-3)] transition-colors"
+            type="email"
+            id="masterEmailInput"
+            autocomplete="email"
+            placeholder="Email владельца (Supabase Auth)"
+            class="w-full h-12 px-4 rounded-[var(--radius-m)] bg-[var(--bg)] border border-[var(--border)] focus:border-[var(--accent)] focus:outline-none text-sm font-mono text-[var(--text-1)] placeholder-[var(--text-3)] transition-colors"
           >
-          <button
-            type="button"
-            id="btnToggleMasterVisibility"
-            title="Показать / скрыть пароль"
-            aria-label="Показать или скрыть мастер-пароль"
-            class="w-12 h-14 flex items-center justify-center text-[var(--text-3)] hover:text-[var(--text-1)] bg-[var(--bg)] border border-[var(--border)] rounded-[var(--radius-m)] transition-colors flex-shrink-0"
-          >
-            <i data-lucide="eye" id="masterEyeIcon" class="w-4 h-4"></i>
-          </button>
+          <div class="flex items-center gap-2">
+            <input
+              type="password"
+              id="masterPasswordInput"
+              autocomplete="current-password"
+              placeholder="Пароль владельца"
+              class="flex-1 min-w-0 h-12 px-4 rounded-[var(--radius-m)] bg-[var(--bg)] border border-[var(--border)] focus:border-[var(--accent)] focus:outline-none text-sm font-mono text-[var(--text-1)] placeholder-[var(--text-3)] transition-colors"
+            >
+            <button
+              type="button"
+              id="btnToggleMasterVisibility"
+              title="Показать / скрыть пароль"
+              aria-label="Показать или скрыть мастер-пароль"
+              class="w-12 h-12 flex items-center justify-center text-[var(--text-3)] hover:text-[var(--text-1)] bg-[var(--bg)] border border-[var(--border)] rounded-[var(--radius-m)] transition-colors flex-shrink-0"
+            >
+              <i data-lucide="eye" id="masterEyeIcon" class="w-4 h-4"></i>
+            </button>
+          </div>
         </div>
 
         <div id="pinError" role="alert" aria-live="polite" class="hidden text-center text-xs text-[var(--red)] bg-[var(--red-muted)] border border-[rgba(229,72,77,0.3)] py-2 px-3 rounded-lg font-medium">
@@ -918,15 +122,15 @@
 
         <!-- Options & Device Mode Selector -->
         <div class="space-y-3 pt-1 text-xs text-left">
-          <label class="flex items-center space-x-2 text-[var(--text-2)] hover:text-[var(--text-1)] cursor-pointer select-none">
-            <input type="checkbox" id="rememberPinCheckbox" checked class="w-4 h-4 rounded bg-[var(--bg)] border-[var(--border)] text-[var(--accent)] focus:ring-0">
-            <span>Запомнить вход на этом браузере</span>
-          </label>
+          <div class="flex items-center space-x-2 text-[var(--text-3)] text-[11px] select-none">
+            <i data-lucide="shield" class="w-3.5 h-3.5 text-[var(--accent)] flex-shrink-0"></i>
+            <span>Ключи сессии хранятся только в памяти текущей вкладки (не записываются в localStorage).</span>
+          </div>
 
           <!-- Device Mode Selector -->
           <div class="p-3 rounded-[var(--radius-m)] bg-[var(--bg)] border border-[var(--border)] space-y-2">
             <div class="flex items-center justify-between">
-              <span class="text-[11px] font-bold  text-[var(--text-3)]">Режим этого устройства</span>
+              <span class="text-[11px] font-bold text-[var(--text-3)]">Режим этого устройства</span>
               <span id="deviceTypeBadge" class="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-[var(--bg-raised)] text-[var(--accent)] border border-[var(--border)]">УЧЕБНЫЙ ПК</span>
             </div>
             
@@ -934,7 +138,8 @@
               <button 
                 type="button" 
                 id="btnRoleCollege" 
-                onclick="setDeviceRoleUI('college')" 
+                data-action="set-device-role"
+                data-role="college"
                 class="flex items-center space-x-2 p-2 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--text-1)] text-[11px] font-semibold transition-colors"
                 aria-pressed="true"
               >
@@ -948,7 +153,8 @@
               <button 
                 type="button" 
                 id="btnRoleMaster" 
-                onclick="setDeviceRoleUI('master')" 
+                data-action="set-device-role"
+                data-role="master"
                 class="flex items-center space-x-2 p-2 rounded-lg border border-[var(--border)] bg-[var(--bg-raised)] text-[var(--text-3)] hover:text-[var(--text-1)] text-[11px] font-semibold transition-colors"
                 aria-pressed="false"
               >
@@ -979,7 +185,7 @@
       
       <!-- Logo Header -->
       <div class="sidebar-header">
-        <div class="logo-row" onclick="selectSubject('ALL')">
+        <div class="logo-row" role="button" tabindex="0" data-action="select-subject" data-subject-id="ALL">
           <div class="logo-icon">
             <i data-lucide="hard-drive" style="width:18px;height:18px"></i>
           </div>
@@ -997,7 +203,8 @@
           <span class="nav-section-label !p-0">Предметы</span>
           <button 
             type="button" 
-            onclick="openCreateSubjectModal()" 
+            id="btnCreateSubject"
+            data-action="open-create-subject"
             class="text-[11px] font-semibold text-[var(--accent)] hover:underline flex items-center gap-1"
           >
             <i data-lucide="plus" style="width:12px;height:12px"></i>
@@ -1040,11 +247,12 @@
             type="text" 
             id="fileSearchInput" 
             placeholder="Поиск файлов, конспектов, лаб…" 
-            oninput="handleSearchInput(event)"
           >
           <button 
+            type="button"
             id="clearSearchBtn" 
-            onclick="clearSearch()" 
+            data-action="clear-search"
+            aria-label="Очистить поиск"
             class="hidden absolute right-8 top-1/2 -translate-y-1/2 text-[var(--text-3)] hover:text-[var(--text-1)]"
           >
             <i data-lucide="x" class="w-3.5 h-3.5"></i>
@@ -1054,9 +262,9 @@
 
         <!-- Hidden inputs for mobile search compatibility -->
         <div id="mobileSearchContainer" class="hidden">
-          <input type="text" id="mobileFileSearchInput" oninput="handleMobileSearchInput(event)" class="hidden">
-          <button id="clearMobileSearchBtn" onclick="clearMobileSearch()" class="hidden"></button>
-          <button id="mobileSearchToggleBtn" onclick="toggleMobileSearch()" class="hidden"></button>
+          <input type="text" id="mobileFileSearchInput" class="hidden">
+          <button type="button" id="clearMobileSearchBtn" data-action="clear-mobile-search" class="hidden"></button>
+          <button type="button" id="mobileSearchToggleBtn" data-action="toggle-mobile-search" class="hidden"></button>
         </div>
 
         <!-- Right Header Actions -->
@@ -1064,19 +272,19 @@
           
           <!-- Theme Switcher -->
           <div class="theme-strip">
-            <button class="active" data-theme="cobalt" onclick="setTheme('cobalt')" title="Стиль Cobalt">
+            <button type="button" class="active" data-action="set-theme" data-theme="cobalt" title="Стиль Cobalt">
               <span class="dot" style="background:#3b82f6; color:#3b82f6"></span>
               <span class="hidden sm:inline">Cobalt</span>
             </button>
-            <button data-theme="raycast" onclick="setTheme('raycast')" title="Стиль Raycast">
+            <button type="button" data-action="set-theme" data-theme="raycast" title="Стиль Raycast">
               <span class="dot" style="background:#ff6369; color:#ff6369"></span>
               <span class="hidden sm:inline">Raycast</span>
             </button>
-            <button data-theme="vercel" onclick="setTheme('vercel')" title="Стиль Vercel">
+            <button type="button" data-action="set-theme" data-theme="vercel" title="Стиль Vercel">
               <span class="dot" style="background:#ededed; color:#ededed"></span>
               <span class="hidden sm:inline">Vercel</span>
             </button>
-            <button data-theme="supabase" onclick="setTheme('supabase')" title="Стиль Supabase">
+            <button type="button" data-action="set-theme" data-theme="supabase" title="Стиль Supabase">
               <span class="dot" style="background:#3ecf8e; color:#3ecf8e"></span>
               <span class="hidden sm:inline">Supabase</span>
             </button>
@@ -1086,7 +294,7 @@
           <div id="masterWeeklyCodeWidget" class="hidden sm:flex items-center">
             <button 
               type="button" 
-              onclick="openWeeklyCodeModal()" 
+              data-action="open-weekly-code"
               class="btn btn-ghost !h-[34px] !px-3 text-xs"
               title="Просмотр недельного кода доступа"
             >
@@ -1100,7 +308,7 @@
           <button 
             type="button" 
             id="devicesManagerBtn" 
-            onclick="openDevicesModal()" 
+            data-action="open-devices"
             class="icon-btn relative hidden" 
             title="Управление сессиями и устройствами"
           >
@@ -1111,9 +319,10 @@
           <!-- Lock Button -->
           <button 
             type="button" 
-            onclick="handleLock()" 
+            data-action="lock-disk"
             class="icon-btn" 
             title="Заблокировать хранилище"
+            aria-label="Заблокировать хранилище"
           >
             <i data-lucide="lock" class="w-4 h-4"></i>
           </button>
@@ -1128,7 +337,7 @@
         <!-- Breadcrumbs & Count -->
         <div class="content-header">
           <div class="breadcrumb">
-            <span class="breadcrumb-seg cursor-pointer" onclick="selectSubject('ALL')">Диск</span>
+            <span class="breadcrumb-seg cursor-pointer" role="button" tabindex="0" data-action="select-subject" data-subject-id="ALL">Диск</span>
             <span class="breadcrumb-sep" id="breadcrumbSlash1">/</span>
             <span class="breadcrumb-seg current" id="breadcrumbSubject">Все файлы</span>
             <span class="breadcrumb-sep hidden" id="breadcrumbSlash2">/</span>
@@ -1143,16 +352,16 @@
           
           <!-- View Toggle -->
           <div class="view-toggle">
-            <button id="viewBtnGrid" class="active" onclick="switchViewMode('grid')" title="Сетка">
+            <button type="button" id="viewBtnGrid" class="active" data-action="switch-view" data-mode="grid" title="Сетка">
               <i data-lucide="grid-2x2" style="width:14px;height:14px"></i>
             </button>
-            <button id="viewBtnList" onclick="switchViewMode('list')" title="Список">
+            <button type="button" id="viewBtnList" data-action="switch-view" data-mode="list" title="Список">
               <i data-lucide="rows-3" style="width:14px;height:14px"></i>
             </button>
           </div>
 
           <!-- Sort Select -->
-          <select id="fileSortSelect" onchange="changeSortMode(this.value)" class="sort-pill">
+          <select id="fileSortSelect" class="sort-pill" aria-label="Сортировка файлов">
             <option value="date_desc">Сначала новые</option>
             <option value="date_asc">Сначала старые</option>
             <option value="name_asc">По имени (А-Я)</option>
@@ -1161,8 +370,9 @@
 
           <!-- Create Subfolder Button (visible when a subject is active) -->
           <button 
+            type="button"
             id="btnCreateSubfolder" 
-            onclick="triggerCreateSubfolderCurrent()" 
+            data-action="open-create-subfolder"
             class="btn btn-ghost !h-[32px] !text-xs hidden"
           >
             <i data-lucide="folder-plus" style="width:13px;height:13px"></i>
@@ -1173,8 +383,9 @@
 
           <!-- Download ZIP -->
           <button 
+            type="button"
             id="btnDownloadZip" 
-            onclick="downloadAllAsZip()" 
+            data-action="download-zip"
             class="btn btn-ghost !h-[32px] !text-xs"
           >
             <i data-lucide="archive" style="width:14px;height:14px" class="text-amber-500"></i>
@@ -1183,7 +394,8 @@
 
           <!-- Upload CTA -->
           <button 
-            onclick="triggerFileInput()" 
+            type="button"
+            data-action="trigger-upload"
             class="btn btn-primary !h-[32px] !text-xs"
           >
             <i data-lucide="upload" style="width:14px;height:14px"></i>
@@ -1192,18 +404,21 @@
 
         </div>
 
+        <input type="file" id="filePickerInput" multiple class="hidden">
+
         <!-- Drag & Drop Zone -->
         <div 
           id="dropZone" 
-          onclick="triggerFileInput()" 
+          role="button"
+          tabindex="0"
+          data-action="trigger-upload"
           class="drop-zone"
         >
-          <input type="file" id="filePickerInput" multiple class="hidden" onchange="handleFileSelect(event)">
           <div class="drop-zone-icon">
             <i data-lucide="cloud-upload" style="width:20px;height:20px"></i>
           </div>
           <p id="dropZoneTextPrompt">Перетащите файлы сюда или нажмите для выбора</p>
-          <p class="hint">Поддерживаются любые форматы (лекции, лабы, архивы, docx, pdf) до 50 МБ на файл</p>
+          <p class="hint">Документы, изображения, архивы, аудио/видео и исходный код (до 50 МБ на файл)</p>
         </div>
 
         <!-- Upload Progress Banner -->
@@ -1230,10 +445,36 @@
 
   </div>
 
-  <!-- Hidden legacy modal for subject selection during upload if needed -->
-  <div id="selectUploadSubjectModal" class="hidden">
-    <div id="selectUploadSubjectModalTitle"></div>
-    <div id="uploadSubjectOptionsList"></div>
+  <!-- MODAL: SELECT SUBJECT / SUBFOLDER FOR UPLOAD -->
+  <div 
+    id="selectUploadSubjectModal" 
+    role="dialog" 
+    aria-modal="true" 
+    tabindex="-1"
+    aria-labelledby="selectUploadSubjectModalTitle"
+    data-backdrop-close="selectUploadSubjectModal"
+    class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 hidden"
+  >
+    <div class="w-full max-w-md bg-[#121212] border border-[#2a2a2a] rounded-lg p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-[var(--border)] pb-3">
+        <div class="flex items-center space-x-2 text-white font-bold text-sm">
+          <i data-lucide="upload" class="w-4 h-4 text-[var(--accent)]" aria-hidden="true"></i>
+          <h2 id="selectUploadSubjectModalTitle" class="text-sm font-bold text-white">Куда загрузить файлы?</h2>
+        </div>
+        <button type="button" data-action="close-select-upload-modal" class="text-[var(--text-3)] hover:text-white p-1 rounded-lg" aria-label="Закрыть окно">
+          <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
+        </button>
+      </div>
+      <div id="uploadSubjectOptionsList" class="max-h-64 overflow-y-auto space-y-2 pr-1"></div>
+      <div class="flex justify-end gap-2 pt-2 border-t border-[var(--border)]">
+        <button type="button" data-action="close-select-upload-modal" class="px-4 py-2 btn-tactile-secondary text-[var(--text-2)] rounded-lg text-xs font-medium">
+          Отмена
+        </button>
+        <button type="button" data-action="confirm-upload-subject" class="px-5 py-2 btn-tactile-primary text-white rounded-lg text-xs font-bold">
+          Загрузить
+        </button>
+      </div>
+    </div>
   </div>
 
   <!-- MODAL: CREATE SUBJECT -->
@@ -1243,7 +484,7 @@
     aria-modal="true" 
     tabindex="-1"
     aria-labelledby="createSubjectModalTitle"
-    onclick="if(event.target===this) closeCreateSubjectModal()"
+    data-backdrop-close="createSubjectModal"
     class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 hidden"
   >
     <div class="w-full max-w-md bg-[#121212] border border-[#2a2a2a] rounded-lg p-6 shadow-2xl space-y-4">
@@ -1252,7 +493,7 @@
           <i data-lucide="folder-plus" class="w-4 h-4 text-[var(--accent)]" aria-hidden="true"></i>
           <h2 id="createSubjectModalTitle" class="text-sm font-bold text-white">Создать новый предмет</h2>
         </div>
-        <button onclick="closeCreateSubjectModal()" class="text-[var(--text-3)] hover:text-white p-1 rounded-lg" aria-label="Закрыть окно">
+        <button type="button" data-action="close-create-subject" class="text-[var(--text-3)] hover:text-white p-1 rounded-lg" aria-label="Закрыть окно">
           <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
         </button>
       </div>
@@ -1264,14 +505,13 @@
           maxlength="60"
           placeholder="Например: Операционные системы"
           class="w-full px-3.5 py-2.5 bg-[var(--bg-overlay)] border border-[#2a2a2a] rounded-md text-xs text-white placeholder-[#888888] focus:outline-none focus:border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent)]"
-          onkeydown="if(event.key === 'Enter') submitCreateSubject()"
         >
       </div>
       <div class="flex justify-end gap-2 pt-2 border-t border-[var(--border)]">
-        <button onclick="closeCreateSubjectModal()" class="px-4 py-2 btn-tactile-secondary text-[var(--text-2)] rounded-lg text-xs font-medium">
+        <button type="button" data-action="close-create-subject" class="px-4 py-2 btn-tactile-secondary text-[var(--text-2)] rounded-lg text-xs font-medium">
           Отмена
         </button>
-        <button onclick="submitCreateSubject()" class="px-5 py-2 btn-tactile-primary text-white rounded-lg text-xs font-bold ">
+        <button type="button" data-action="submit-create-subject" class="px-5 py-2 btn-tactile-primary text-white rounded-lg text-xs font-bold">
           Создать
         </button>
       </div>
@@ -1285,7 +525,7 @@
     aria-modal="true" 
     tabindex="-1"
     aria-labelledby="renameSubjectModalTitle"
-    onclick="if(event.target===this) closeRenameSubjectModal()"
+    data-backdrop-close="renameSubjectModal"
     class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 hidden"
   >
     <div class="w-full max-w-md bg-[#121212] border border-[#2a2a2a] rounded-lg p-6 shadow-2xl space-y-4">
@@ -1294,7 +534,7 @@
           <i data-lucide="edit-3" class="w-4 h-4 text-[var(--accent)]" aria-hidden="true"></i>
           <h2 id="renameSubjectModalTitle" class="text-sm font-bold text-white">Переименовать предмет</h2>
         </div>
-        <button onclick="closeRenameSubjectModal()" class="text-[var(--text-3)] hover:text-white p-1 rounded-lg" aria-label="Закрыть окно">
+        <button type="button" data-action="close-rename-subject" class="text-[var(--text-3)] hover:text-white p-1 rounded-lg" aria-label="Закрыть окно">
           <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
         </button>
       </div>
@@ -1306,14 +546,13 @@
           id="renameSubjectInput" 
           maxlength="60"
           class="w-full px-3.5 py-2.5 bg-[var(--bg-overlay)] border border-[#2a2a2a] rounded-md text-xs text-white placeholder-[#888888] focus:outline-none focus:border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent)]"
-          onkeydown="if(event.key === 'Enter') submitRenameSubject()"
         >
       </div>
       <div class="flex justify-end gap-2 pt-2 border-t border-[var(--border)]">
-        <button onclick="closeRenameSubjectModal()" class="px-4 py-2 btn-tactile-secondary text-[var(--text-2)] rounded-lg text-xs font-medium">
+        <button type="button" data-action="close-rename-subject" class="px-4 py-2 btn-tactile-secondary text-[var(--text-2)] rounded-lg text-xs font-medium">
           Отмена
         </button>
-        <button onclick="submitRenameSubject()" class="px-5 py-2 btn-tactile-primary text-white rounded-lg text-xs font-bold ">
+        <button type="button" data-action="submit-rename-subject" class="px-5 py-2 btn-tactile-primary text-white rounded-lg text-xs font-bold">
           Сохранить
         </button>
       </div>
@@ -1327,7 +566,7 @@
     aria-modal="true" 
     tabindex="-1"
     aria-labelledby="createSubfolderModalTitle"
-    onclick="if(event.target===this) closeCreateSubfolderModal()"
+    data-backdrop-close="createSubfolderModal"
     class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 hidden"
   >
     <div class="w-full max-w-md bg-[#121212] border border-[#2a2a2a] rounded-lg p-6 shadow-2xl space-y-4">
@@ -1336,7 +575,7 @@
           <i data-lucide="folder-plus" class="w-4 h-4 text-amber-500" aria-hidden="true"></i>
           <h2 id="createSubfolderModalTitle" class="text-sm font-bold text-white">Создать подпапку</h2>
         </div>
-        <button onclick="closeCreateSubfolderModal()" class="text-[var(--text-3)] hover:text-white p-1 rounded-lg" aria-label="Закрыть окно">
+        <button type="button" data-action="close-create-subfolder" class="text-[var(--text-3)] hover:text-white p-1 rounded-lg" aria-label="Закрыть окно">
           <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
         </button>
       </div>
@@ -1349,14 +588,13 @@
           maxlength="60"
           placeholder="Например: 1 практическая, Лекция 2..." 
           class="w-full px-3.5 py-2.5 bg-[var(--bg-overlay)] border border-[#2a2a2a] rounded-md text-xs text-white placeholder-[#888888] focus:outline-none focus:border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent)]"
-          onkeydown="if(event.key === 'Enter') submitCreateSubfolder()"
         >
       </div>
       <div class="flex justify-end gap-2 pt-2 border-t border-[var(--border)]">
-        <button onclick="closeCreateSubfolderModal()" class="px-4 py-2 btn-tactile-secondary text-[var(--text-2)] rounded-lg text-xs font-medium">
+        <button type="button" data-action="close-create-subfolder" class="px-4 py-2 btn-tactile-secondary text-[var(--text-2)] rounded-lg text-xs font-medium">
           Отмена
         </button>
-        <button onclick="submitCreateSubfolder()" class="px-5 py-2 btn-tactile-primary text-white rounded-lg text-xs font-bold ">
+        <button type="button" data-action="submit-create-subfolder" class="px-5 py-2 btn-tactile-primary text-white rounded-lg text-xs font-bold">
           Создать
         </button>
       </div>
@@ -1370,7 +608,7 @@
     aria-modal="true" 
     tabindex="-1"
     aria-labelledby="renameSubfolderModalTitle"
-    onclick="if(event.target===this) closeRenameSubfolderModal()"
+    data-backdrop-close="renameSubfolderModal"
     class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 hidden"
   >
     <div class="w-full max-w-md bg-[#121212] border border-[#2a2a2a] rounded-lg p-6 shadow-2xl space-y-4">
@@ -1379,7 +617,7 @@
           <i data-lucide="edit-3" class="w-4 h-4 text-[var(--accent)]" aria-hidden="true"></i>
           <h2 id="renameSubfolderModalTitle" class="text-sm font-bold text-white">Переименовать подпапку</h2>
         </div>
-        <button onclick="closeRenameSubfolderModal()" class="text-[var(--text-3)] hover:text-white p-1 rounded-lg" aria-label="Закрыть окно">
+        <button type="button" data-action="close-rename-subfolder" class="text-[var(--text-3)] hover:text-white p-1 rounded-lg" aria-label="Закрыть окно">
           <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
         </button>
       </div>
@@ -1391,14 +629,13 @@
           id="renameSubfolderInput" 
           maxlength="60"
           class="w-full px-3.5 py-2.5 bg-[var(--bg-overlay)] border border-[#2a2a2a] rounded-md text-xs text-white placeholder-[#888888] focus:outline-none focus:border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent)]"
-          onkeydown="if(event.key === 'Enter') submitRenameSubfolder()"
         >
       </div>
       <div class="flex justify-end gap-2 pt-2 border-t border-[var(--border)]">
-        <button onclick="closeRenameSubfolderModal()" class="px-4 py-2 btn-tactile-secondary text-[var(--text-2)] rounded-lg text-xs font-medium">
+        <button type="button" data-action="close-rename-subfolder" class="px-4 py-2 btn-tactile-secondary text-[var(--text-2)] rounded-lg text-xs font-medium">
           Отмена
         </button>
-        <button onclick="submitRenameSubfolder()" class="px-5 py-2 btn-tactile-primary text-white rounded-lg text-xs font-bold ">
+        <button type="button" data-action="submit-rename-subfolder" class="px-5 py-2 btn-tactile-primary text-white rounded-lg text-xs font-bold">
           Сохранить
         </button>
       </div>
@@ -1412,7 +649,7 @@
     aria-modal="true" 
     tabindex="-1"
     aria-labelledby="moveFileModalTitle"
-    onclick="if(event.target===this) closeMoveFileModal()"
+    data-backdrop-close="moveFileModal"
     class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 hidden"
   >
     <div class="w-full max-w-md bg-[#121212] border border-[#2a2a2a] rounded-lg p-6 shadow-2xl space-y-4">
@@ -1421,7 +658,7 @@
           <i data-lucide="folder-input" class="w-4 h-4 text-amber-500" aria-hidden="true"></i>
           <h2 id="moveFileModalTitle" class="text-sm font-bold text-white">Переместить файл</h2>
         </div>
-        <button onclick="closeMoveFileModal()" class="text-[var(--text-3)] hover:text-white p-1 rounded-lg" aria-label="Закрыть окно">
+        <button type="button" data-action="close-move-file" class="text-[var(--text-3)] hover:text-white p-1 rounded-lg" aria-label="Закрыть окно">
           <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
         </button>
       </div>
@@ -1432,10 +669,10 @@
         <div id="moveFileDestinationsList" class="max-h-60 overflow-y-auto space-y-2 pr-1 custom-scrollbar"></div>
       </div>
       <div class="flex justify-end gap-2 pt-2 border-t border-[var(--border)]">
-        <button onclick="closeMoveFileModal()" class="px-4 py-2 btn-tactile-secondary text-[var(--text-2)] rounded-lg text-xs font-medium">
+        <button type="button" data-action="close-move-file" class="px-4 py-2 btn-tactile-secondary text-[var(--text-2)] rounded-lg text-xs font-medium">
           Отмена
         </button>
-        <button onclick="submitMoveFile()" class="px-5 py-2 btn-tactile-primary text-white rounded-lg text-xs font-bold ">
+        <button type="button" data-action="submit-move-file" class="px-5 py-2 btn-tactile-primary text-white rounded-lg text-xs font-bold">
           Переместить
         </button>
       </div>
@@ -1449,7 +686,7 @@
     aria-modal="true" 
     tabindex="-1"
     aria-labelledby="previewFileName"
-    onclick="if(event.target===this) closePreviewModal()"
+    data-backdrop-close="previewModal"
     class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-6 hidden"
   >
     <div class="w-full max-w-4xl bg-[#111111] border border-[#2a2a2a] rounded-lg shadow-2xl flex flex-col max-h-[92vh] overflow-hidden">
@@ -1465,11 +702,11 @@
           </div>
         </div>
         <div class="flex items-center space-x-2 flex-shrink-0">
-          <button id="previewDownloadBtn" class="px-3 py-1.5 btn-tactile-primary text-white rounded-lg text-xs font-bold flex items-center space-x-1" aria-label="Скачать файл">
+          <button type="button" id="previewDownloadBtn" class="px-3 py-1.5 btn-tactile-primary text-white rounded-lg text-xs font-bold flex items-center space-x-1" aria-label="Скачать файл">
             <i data-lucide="download" class="w-3.5 h-3.5" aria-hidden="true"></i>
             <span class="hidden sm:inline">Скачать</span>
           </button>
-          <button onclick="closePreviewModal()" class="p-1.5 text-[var(--text-3)] hover:text-white rounded-lg hover:bg-[#202020] transition-colors" aria-label="Закрыть окно предпросмотра">
+          <button type="button" data-action="close-preview" class="p-1.5 text-[var(--text-3)] hover:text-white rounded-lg hover:bg-[#202020] transition-colors" aria-label="Закрыть окно предпросмотра">
             <i data-lucide="x" class="w-5 h-5" aria-hidden="true"></i>
           </button>
         </div>
@@ -1488,7 +725,7 @@
     aria-modal="true" 
     tabindex="-1"
     aria-labelledby="devicesModalTitle"
-    onclick="if(event.target===this) closeDevicesModal()"
+    data-backdrop-close="devicesModal"
     class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-6 hidden"
   >
     <div class="w-full max-w-xl bg-[#111111] border border-[#2a2a2a] rounded-lg shadow-2xl flex flex-col max-h-[90vh] overflow-hidden">
@@ -1499,11 +736,11 @@
             <i data-lucide="shield-check" class="w-5 h-5" aria-hidden="true"></i>
           </div>
           <div>
-            <h2 id="devicesModalTitle" class="text-sm font-bold text-white ">Устройства и сессии</h2>
+            <h2 id="devicesModalTitle" class="text-sm font-bold text-white">Устройства и сессии</h2>
             <p class="text-[11px] text-[var(--text-3)]">Контроль активных входов и удаленный выход</p>
           </div>
         </div>
-        <button onclick="closeDevicesModal()" class="p-1.5 text-[var(--text-3)] hover:text-white rounded-lg hover:bg-[#202020] transition-colors" aria-label="Закрыть окно устройств">
+        <button type="button" data-action="close-devices" class="p-1.5 text-[var(--text-3)] hover:text-white rounded-lg hover:bg-[#202020] transition-colors" aria-label="Закрыть окно устройств">
           <i data-lucide="x" class="w-5 h-5" aria-hidden="true"></i>
         </button>
       </div>
@@ -1519,18 +756,20 @@
         </div>
         <div class="flex items-center space-x-2 flex-shrink-0">
           <button 
+            type="button"
             id="btnClearOldSessions" 
-            onclick="clearInactiveSessions()" 
-            class="px-2.5 py-1.5 text-xs font-semibold text-[var(--text-3)] hover:text-white bg-[#181818] hover:bg-[#202020] border border-[var(--border)] rounded-lg flex items-center space-x-1.5 transition-colors "
+            data-action="clear-inactive-sessions"
+            class="px-2.5 py-1.5 text-xs font-semibold text-[var(--text-3)] hover:text-white bg-[#181818] hover:bg-[#202020] border border-[var(--border)] rounded-lg flex items-center space-x-1.5 transition-colors"
             title="Удалить из списка старые и завершённые сессии"
           >
             <i data-lucide="trash" class="w-3.5 h-3.5 text-[var(--text-3)]" aria-hidden="true"></i>
             <span class="hidden xs:inline">Очистить историю</span>
           </button>
           <button 
+            type="button"
             id="btnRevokeAllCollege" 
-            onclick="revokeAllCollegeSessions()" 
-            class="px-3 py-1.5 text-xs font-bold text-rose-300 hover:text-white bg-rose-950/40 hover:bg-rose-900/60 border border-rose-800/40 rounded-lg flex items-center space-x-1.5 transition-colors "
+            data-action="revoke-all-college"
+            class="px-3 py-1.5 text-xs font-bold text-rose-300 hover:text-white bg-rose-950/40 hover:bg-rose-900/60 border border-rose-800/40 rounded-lg flex items-center space-x-1.5 transition-colors"
             title="Завершить сессии на всех учебных компьютерах колледжа"
           >
             <i data-lucide="power" class="w-3.5 h-3.5 text-rose-400" aria-hidden="true"></i>
@@ -1546,9 +785,9 @@
             <i data-lucide="key-round" class="w-5 h-5" aria-hidden="true"></i>
           </div>
           <div class="min-w-0">
-            <div class="text-[10px] font-mono  text-[var(--text-3)] font-bold">Код для пар на эту неделю</div>
+            <div class="text-[10px] font-mono text-[var(--text-3)] font-bold">Код для пар на эту неделю</div>
             <div class="flex items-center space-x-2 mt-0.5">
-              <span id="modalWeeklyCodeValue" class="font-mono text-base sm:text-lg font-bold text-[var(--text-3)] tracking-widest bg-[#111111] px-2.5 py-0.5 rounded-lg border border-[var(--accent-border)]/50  select-all transition-colors">********</span>
+              <span id="modalWeeklyCodeValue" class="font-mono text-base sm:text-lg font-bold text-[var(--text-3)] tracking-widest bg-[#111111] px-2.5 py-0.5 rounded-lg border border-[var(--accent-border)]/50 select-all transition-colors">********</span>
               <span id="modalWeeklyCodeExpires" class="text-[11px] text-[var(--text-3)] truncate">До понедельника</span>
             </div>
           </div>
@@ -1559,7 +798,7 @@
           <button 
             type="button" 
             id="btnToggleModalCode"
-            onclick="toggleWeeklyCodeMask()" 
+            data-action="toggle-weekly-code"
             class="px-3 py-1.5 btn-tactile-secondary text-xs text-[var(--text-2)] hover:text-white rounded-lg flex items-center space-x-1.5 transition-colors"
             title="Показать или скрыть код доступа"
           >
@@ -1570,7 +809,7 @@
           <!-- Copy Button -->
           <button 
             type="button" 
-            onclick="copyWeeklyCodeToClipboard()" 
+            data-action="copy-weekly-code"
             class="px-3 py-1.5 btn-tactile-secondary text-xs text-[var(--text-2)] hover:text-white rounded-lg flex items-center space-x-1.5 transition-colors"
             title="Скопировать код в буфер обмена"
           >
@@ -1582,7 +821,7 @@
           <button 
             type="button" 
             id="btnToggleDesktopNotifications"
-            onclick="toggleDesktopNotifications()" 
+            data-action="toggle-notifications"
             class="px-3 py-1.5 btn-tactile-secondary text-xs text-[var(--text-2)] hover:text-white rounded-lg flex items-center space-x-1.5 transition-colors"
             title="Присылать уведомление на этот ПК каждый понедельник"
           >
@@ -1601,9 +840,9 @@
       <div class="px-5 py-3 border-t border-[var(--border)] bg-[#0d0d0d] flex items-center justify-between text-[11px] text-[#777777] gap-2">
         <span class="flex items-center space-x-1.5 min-w-0 truncate">
           <i data-lucide="shield" class="w-3.5 h-3.5 text-emerald-500/80 flex-shrink-0" aria-hidden="true"></i>
-          <span class="truncate">ПК в колледже изолированы и не могут завершить вашу домашнюю сессию</span>
+          <span class="truncate">Управление сессиями доступно только с основного устройства</span>
         </span>
-        <button onclick="closeDevicesModal()" class="px-3 py-1 btn-tactile-secondary text-[var(--text-2)] rounded-lg text-xs font-medium flex-shrink-0">
+        <button type="button" data-action="close-devices" class="px-3 py-1 btn-tactile-secondary text-[var(--text-2)] rounded-lg text-xs font-medium flex-shrink-0">
           Закрыть
         </button>
       </div>
@@ -1617,15 +856,11 @@
     aria-modal="true" 
     tabindex="-1"
     aria-labelledby="weeklyCodeModalTitle"
-    onclick="if(event.target===this) closeWeeklyCodeModal()"
+    data-backdrop-close="weeklyCodeModal"
     class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 hidden"
   >
     <div class="w-full max-w-sm bg-[#121212] border border-[#2a2a2a] rounded-lg p-5 sm:p-6 shadow-2xl space-y-4 relative overflow-hidden transform transition-colors duration-200">
       
-      <!-- Ambient red glow corner lights -->
-      
-      
-
       <!-- Header with Close button -->
       <div class="flex items-center justify-between pb-3 border-b border-[#202020]">
         <div class="flex items-center space-x-2.5 min-w-0">
@@ -1633,11 +868,11 @@
             <i data-lucide="key-round" class="w-4 h-4" aria-hidden="true"></i>
           </div>
           <div>
-            <h2 id="weeklyCodeModalTitle" class="text-xs font-bold text-white  font-sans">Код для пар в колледже</h2>
+            <h2 id="weeklyCodeModalTitle" class="text-xs font-bold text-white font-sans">Код для пар в колледже</h2>
             <p class="text-[10px] text-[var(--text-3)]">Персональный PIN на эту неделю</p>
           </div>
         </div>
-        <button onclick="closeWeeklyCodeModal()" class="p-1 text-[var(--text-3)] hover:text-white rounded-lg hover:bg-[#1f1f1f] transition-colors" aria-label="Закрыть окно">
+        <button type="button" data-action="close-weekly-code" class="p-1 text-[var(--text-3)] hover:text-white rounded-lg hover:bg-[#1f1f1f] transition-colors" aria-label="Закрыть окно">
           <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
         </button>
       </div>
@@ -1647,24 +882,23 @@
         <!-- Tap-To-Reveal Box -->
         <div 
           id="revealCodeContainer"
-          onclick="toggleWeeklyCodeMask()"
+          data-action="toggle-weekly-code"
           role="button"
           tabindex="0"
           aria-label="Показать или скрыть код доступа"
-          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault(); toggleWeeklyCodeMask();}"
           class="p-4 bg-[#0a0a0a] border border-[var(--border)] hover:border-[var(--accent-border)] rounded-md cursor-pointer select-none transition-colors group relative overflow-hidden"
         >
           <!-- Digits container (8 digits) -->
           <div class="flex justify-center items-center gap-1 py-1">
-            <span id="revealDigit0" class="flex-1 max-w-[34px] h-11 flex items-center justify-center font-mono text-lg font-bold bg-[var(--bg-overlay)] text-[#8c8c8c] border border-[#252525] rounded-lg  transition-colors">*</span>
-            <span id="revealDigit1" class="flex-1 max-w-[34px] h-11 flex items-center justify-center font-mono text-lg font-bold bg-[var(--bg-overlay)] text-[#8c8c8c] border border-[#252525] rounded-lg  transition-colors">*</span>
-            <span id="revealDigit2" class="flex-1 max-w-[34px] h-11 flex items-center justify-center font-mono text-lg font-bold bg-[var(--bg-overlay)] text-[#8c8c8c] border border-[#252525] rounded-lg  transition-colors">*</span>
-            <span id="revealDigit3" class="flex-1 max-w-[34px] h-11 flex items-center justify-center font-mono text-lg font-bold bg-[var(--bg-overlay)] text-[#8c8c8c] border border-[#252525] rounded-lg  transition-colors">*</span>
+            <span id="revealDigit0" class="flex-1 max-w-[34px] h-11 flex items-center justify-center font-mono text-lg font-bold bg-[var(--bg-overlay)] text-[#8c8c8c] border border-[#252525] rounded-lg transition-colors">*</span>
+            <span id="revealDigit1" class="flex-1 max-w-[34px] h-11 flex items-center justify-center font-mono text-lg font-bold bg-[var(--bg-overlay)] text-[#8c8c8c] border border-[#252525] rounded-lg transition-colors">*</span>
+            <span id="revealDigit2" class="flex-1 max-w-[34px] h-11 flex items-center justify-center font-mono text-lg font-bold bg-[var(--bg-overlay)] text-[#8c8c8c] border border-[#252525] rounded-lg transition-colors">*</span>
+            <span id="revealDigit3" class="flex-1 max-w-[34px] h-11 flex items-center justify-center font-mono text-lg font-bold bg-[var(--bg-overlay)] text-[#8c8c8c] border border-[#252525] rounded-lg transition-colors">*</span>
             <span class="w-1 flex-shrink-0" aria-hidden="true"></span>
-            <span id="revealDigit4" class="flex-1 max-w-[34px] h-11 flex items-center justify-center font-mono text-lg font-bold bg-[var(--bg-overlay)] text-[#8c8c8c] border border-[#252525] rounded-lg  transition-colors">*</span>
-            <span id="revealDigit5" class="flex-1 max-w-[34px] h-11 flex items-center justify-center font-mono text-lg font-bold bg-[var(--bg-overlay)] text-[#8c8c8c] border border-[#252525] rounded-lg  transition-colors">*</span>
-            <span id="revealDigit6" class="flex-1 max-w-[34px] h-11 flex items-center justify-center font-mono text-lg font-bold bg-[var(--bg-overlay)] text-[#8c8c8c] border border-[#252525] rounded-lg  transition-colors">*</span>
-            <span id="revealDigit7" class="flex-1 max-w-[34px] h-11 flex items-center justify-center font-mono text-lg font-bold bg-[var(--bg-overlay)] text-[#8c8c8c] border border-[#252525] rounded-lg  transition-colors">*</span>
+            <span id="revealDigit4" class="flex-1 max-w-[34px] h-11 flex items-center justify-center font-mono text-lg font-bold bg-[var(--bg-overlay)] text-[#8c8c8c] border border-[#252525] rounded-lg transition-colors">*</span>
+            <span id="revealDigit5" class="flex-1 max-w-[34px] h-11 flex items-center justify-center font-mono text-lg font-bold bg-[var(--bg-overlay)] text-[#8c8c8c] border border-[#252525] rounded-lg transition-colors">*</span>
+            <span id="revealDigit6" class="flex-1 max-w-[34px] h-11 flex items-center justify-center font-mono text-lg font-bold bg-[var(--bg-overlay)] text-[#8c8c8c] border border-[#252525] rounded-lg transition-colors">*</span>
+            <span id="revealDigit7" class="flex-1 max-w-[34px] h-11 flex items-center justify-center font-mono text-lg font-bold bg-[var(--bg-overlay)] text-[#8c8c8c] border border-[#252525] rounded-lg transition-colors">*</span>
           </div>
 
           <!-- Status badge below digits -->
@@ -1685,8 +919,8 @@
       <div class="space-y-2 pt-1 border-t border-[#1f1f1f]">
         <button 
           type="button" 
-          onclick="copyWeeklyCodeToClipboard()" 
-          class="w-full py-2.5 btn-tactile-primary text-white rounded-md text-xs font-bold  flex items-center justify-center space-x-2"
+          data-action="copy-weekly-code"
+          class="w-full py-2.5 btn-tactile-primary text-white rounded-md text-xs font-bold flex items-center justify-center space-x-2"
         >
           <i data-lucide="copy" class="w-3.5 h-3.5" aria-hidden="true"></i>
           <span>Скопировать код</span>
@@ -1694,7 +928,7 @@
 
         <button 
           type="button" 
-          onclick="toggleWeeklyCodeMask()" 
+          data-action="toggle-weekly-code"
           id="btnDialogToggleMask"
           class="w-full py-2 btn-tactile-secondary text-[var(--text-2)] hover:text-white rounded-md text-xs font-semibold flex items-center justify-center space-x-1.5"
         >
@@ -1704,7 +938,7 @@
 
         <button 
           type="button" 
-          onclick="rotateWeeklyCode()" 
+          data-action="rotate-weekly-code"
           id="btnRotateWeeklyCode"
           class="w-full py-2 btn-tactile-secondary text-[var(--text-3)] hover:text-white rounded-md text-xs font-medium flex items-center justify-center space-x-1.5"
         >
@@ -1723,21 +957,17 @@
     aria-modal="true" 
     tabindex="-1"
     aria-labelledby="dialogTitle"
-    onclick="if(event.target===this) { const cancel = document.getElementById('dialogCancelBtn'); if(cancel && !cancel.classList.contains('hidden')) cancel.click(); else document.getElementById('dialogConfirmBtn')?.click(); }"
     class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 hidden"
   >
     <div id="customDialogBox" class="w-full max-w-md bg-[#121212] border border-[#2a2a2a] rounded-lg p-6 shadow-2xl space-y-4 relative overflow-hidden transform transition-colors duration-200 scale-95 opacity-0">
       
-      <!-- Ambient red glow -->
-      
-
       <!-- Header with Icon -->
       <div class="flex items-start space-x-3.5">
         <div id="dialogIconContainer" class="w-10 h-10 rounded-md flex items-center justify-center flex-shrink-0 border">
           <!-- Icon injected dynamically -->
         </div>
         <div class="min-w-0 flex-1">
-          <h2 id="dialogTitle" class="text-sm font-bold text-white  font-sans">Уведомление</h2>
+          <h2 id="dialogTitle" class="text-sm font-bold text-white font-sans">Уведомление</h2>
           <div id="dialogMessage" class="text-xs text-[var(--text-2)] mt-2 leading-relaxed whitespace-pre-line"></div>
         </div>
       </div>
@@ -1747,7 +977,7 @@
         <button id="dialogCancelBtn" type="button" class="px-4 py-2 btn-tactile-secondary text-[var(--text-2)] hover:text-white rounded-lg text-xs font-semibold hidden">
           Отмена
         </button>
-        <button id="dialogConfirmBtn" type="button" class="px-5 py-2 btn-tactile-primary text-white rounded-lg text-xs font-bold ">
+        <button id="dialogConfirmBtn" type="button" class="px-5 py-2 btn-tactile-primary text-white rounded-lg text-xs font-bold">
           ОК
         </button>
       </div>
@@ -1755,32 +985,8 @@
     </div>
   </div>
 
-  
-
-  <script>
-    function setTheme(name) {
-      if (name === 'cobalt' || name === 'linear') { name = 'cobalt';
-        document.documentElement.removeAttribute('data-theme');
-      } else {
-        document.documentElement.setAttribute('data-theme', name);
-      }
-      localStorage.setItem('disk_theme', name);
-      document.querySelectorAll('.theme-strip button').forEach(b => {
-        b.classList.toggle('active', b.dataset.theme === name);
-      });
-      if (window.lucide) lucide.createIcons();
-    }
-    window.setTheme = setTheme;
-
-    (function() {
-      const savedTheme = localStorage.getItem('disk_theme') || 'cobalt';
-      setTheme(savedTheme);
-    })();
-  </script>
-
   <!-- Load Data & Main Script -->
-  <script src="data.js?v=20261202_1"></script>
-  <script src="app.js?v=20261202_1"></script>
+  <script src="data.js?v=20261203_3" defer></script>
+  <script src="app.js?v=20261203_3" defer></script>
 </body>
 </html>
-

@@ -17,9 +17,7 @@
   let syncIntervalId = null;
   let activeFocusTrap = null;
 
-  const SESSIONS_STORAGE_PATH = "sessions_db.json";
-  const WEEKLY_CODE_STORAGE_PATH = "weekly_code_db.json";
-  let currentSessionId = localStorage.getItem("disk_session_id") || "";
+  let currentSessionId = "";
   let currentDeviceRole = localStorage.getItem("disk_device_role") || "college";
   let selectedLoginRole = localStorage.getItem("disk_is_master_device") === "true" ? "master" : "college";
   let cachedSessionsList = [];
@@ -29,16 +27,103 @@
 
   const MAX_STORAGE_MB = 1000;
 
-  const MASTER_PBKDF2_SALT = "481694462dda5c58bbc003ffd85873195f82e3e57daf997594521d933ac454e1";
-  const MASTER_AES_WRAP_SALT = "f91a2c84d0e7b3159a4c6e2f8013d7b4a5e9c210f6d8a3b7";
-  const MASTER_PBKDF2_ITERATIONS = 600000;
-  const MASTER_PASSWORD_PBKDF2_HASH = "feeb38467ed7e0b27f4795dc8e40f83a9fc088ad5668f2a17681d07fa0559b02";
-
-  let masterAesCryptoKey = null;
   let currentWeeklyCodePlain = null;
-  let weeklyCodeDbCache = null;
-  let failedPinAttempts = 0;
-  let pinLockoutUntil = 0;
+  let failedPinAttempts = parseInt(sessionStorage.getItem("disk_failed_attempts") || "0", 10) || 0;
+  let pinLockoutUntil = parseInt(sessionStorage.getItem("disk_lockout_until") || "0", 10) || 0;
+  let activePreviewBlobUrls = [];
+  let supabaseClientInstance = null;
+
+  function getSupabase() {
+    if (supabaseClientInstance) return supabaseClientInstance;
+    if (!window.supabase || typeof window.supabase.createClient !== "function") {
+      throw new Error("Клиент Supabase не загружен");
+    }
+    supabaseClientInstance = window.supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.key, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: true
+      }
+    });
+    return supabaseClientInstance;
+  }
+
+  async function callDiskApi(payload) {
+    const sb = getSupabase();
+    const { data: sessionData } = await sb.auth.getSession();
+    const accessToken = sessionData?.session?.access_token;
+    const headers = {
+      "Content-Type": "application/json",
+      "apikey": SUPABASE_CONFIG.key,
+      "Authorization": `Bearer ${accessToken || SUPABASE_CONFIG.key}`
+    };
+
+    const res = await StorageService.fetchWithTimeout(
+      `${SUPABASE_CONFIG.url}/functions/v1/disk-api`,
+      {
+        method: "POST",
+        headers,
+        body: JSON.stringify(payload)
+      },
+      12000
+    );
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(data?.error || `Ошибка сервера (${res.status})`);
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  }
+
+  const BLOCKED_UPLOAD_EXTENSIONS = new Set([
+    "html", "htm", "xhtml", "shtml", "svg", "svgz", "xml", "xsl", "xslt",
+    "hta", "exe", "dll", "bat", "cmd", "ps1", "psm1", "vbs", "vbe", "jse",
+    "wsf", "wsh", "msi", "msp", "scr", "com", "pif", "jar", "swf",
+    "php", "phtml", "jsp", "jspx", "asp", "aspx", "cgi", "pl"
+  ]);
+
+  const ALLOWED_UPLOAD_EXTENSIONS = new Set([
+    "pdf", "doc", "docx", "xls", "xlsx", "csv", "ppt", "pptx", "odt", "ods", "odp", "rtf", "txt", "md",
+    "png", "jpg", "jpeg", "webp", "gif", "bmp", "ico", "psd",
+    "mp3", "wav", "ogg", "m4a", "flac", "aac",
+    "mp4", "mov", "webm", "mkv", "avi",
+    "zip", "rar", "7z", "tar", "gz",
+    "py", "js", "ts", "css", "json", "sql", "c", "cpp", "h", "hpp", "cs", "java", "go", "rs", "sh", "yaml", "yml"
+  ]);
+
+  const SAFE_TEXT_MIME_EXTS = new Set([
+    "py", "js", "ts", "css", "json", "sql", "c", "cpp", "h", "hpp", "cs", "java", "go", "rs", "sh", "yaml", "yml", "md", "txt", "csv"
+  ]);
+
+  function getSafeSupabaseUrl(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== "string") return null;
+    try {
+      const parsed = new URL(rawUrl);
+      const expectedOrigin = new URL(SUPABASE_CONFIG.url).origin;
+      if (parsed.protocol === "https:" && parsed.origin === expectedOrigin) {
+        return parsed.toString();
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function setTheme(name) {
+    if (name === "cobalt" || name === "linear" || !name) {
+      name = "cobalt";
+      document.documentElement.removeAttribute("data-theme");
+    } else if (["raycast", "vercel", "supabase"].includes(name)) {
+      document.documentElement.setAttribute("data-theme", name);
+    } else {
+      name = "cobalt";
+      document.documentElement.removeAttribute("data-theme");
+    }
+    localStorage.setItem("disk_theme", name);
+    document.querySelectorAll(".theme-strip button").forEach((b) => {
+      b.classList.toggle("active", b.dataset.theme === name);
+    });
+    initIcons();
+  }
 
   function trapFocus(modalEl) {
     if (!modalEl) return;
@@ -83,6 +168,9 @@
 
   const loadedScriptsCache = new Map();
   function loadScript(src) {
+    if (typeof src !== "string" || !/^vendor\/[a-zA-Z0-9._-]+\.js$/.test(src)) {
+      return Promise.reject(new Error("Неразрешённый путь к модулю"));
+    }
     if (loadedScriptsCache.has(src)) return loadedScriptsCache.get(src);
     const existing = document.querySelector(`script[src="${src}"]`);
     if (existing) {
@@ -93,9 +181,8 @@
     const p = new Promise((resolve, reject) => {
       const s = document.createElement("script");
       s.src = src;
-      s.crossOrigin = "anonymous";
       s.onload = () => resolve();
-      s.onerror = (err) => reject(new Error(`Не удалось загрузить модуль: ${src}`));
+      s.onerror = () => reject(new Error(`Не удалось загрузить модуль: ${src}`));
       document.head.appendChild(s);
     });
     loadedScriptsCache.set(src, p);
@@ -111,25 +198,6 @@
   }
 
   const StorageService = {
-    getHeaders(contentType = null) {
-      const headers = {
-        "Authorization": `Bearer ${SUPABASE_CONFIG.key}`,
-        "apikey": SUPABASE_CONFIG.key
-      };
-      if (contentType) {
-        headers["Content-Type"] = contentType;
-      }
-      return headers;
-    },
-
-    getPublicUrl(path, downloadName = null) {
-      const base = `${SUPABASE_CONFIG.url}/storage/v1/object/public/${SUPABASE_CONFIG.bucket}/${path}`;
-      if (downloadName) {
-        return `${base}?download=${encodeURIComponent(downloadName)}`;
-      }
-      return base;
-    },
-
     async fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
       if (typeof AbortController === "undefined") {
         return await fetch(url, options);
@@ -143,66 +211,67 @@
       }
     },
 
-    async upload(path, fileOrBlob, isJson = false) {
-      const url = `${SUPABASE_CONFIG.url}/storage/v1/object/${SUPABASE_CONFIG.bucket}/${path}`;
-      const contentType = isJson 
-        ? "application/json; charset=utf-8" 
-        : (fileOrBlob.type || "application/octet-stream");
-
-      const headers = this.getHeaders(contentType);
-      headers["x-upsert"] = "true";
-
-      const fetchOptions = {
-        method: "POST",
-        headers: headers,
-        body: fileOrBlob
-      };
-
-      const res = isJson
-        ? await this.fetchWithTimeout(url, fetchOptions, 8000)
-        : await fetch(url, fetchOptions);
-
-      if (!res.ok) {
-        const errText = await res.text();
-        throw new Error(`Ошибка загрузки (${res.status}): ${errText}`);
+    async upload(path, fileOrBlob) {
+      if (!path || typeof path !== "string" || path.includes("..") || path.startsWith("/")) {
+        throw new Error("Некорректный путь хранения файла");
       }
-      return await res.json();
+      const ext = (path.split(".").pop() || "").toLowerCase();
+      const rawType = (fileOrBlob && fileOrBlob.type ? String(fileOrBlob.type) : "").toLowerCase();
+      let contentType = "application/octet-stream";
+      if (SAFE_TEXT_MIME_EXTS.has(ext)) {
+        contentType = "text/plain; charset=utf-8";
+      } else if (rawType && !/html|svg|xml|javascript|ecmascript|x-msdownload|executable/i.test(rawType)) {
+        contentType = rawType;
+      }
+
+      const { data, error } = await getSupabase()
+        .storage
+        .from(SUPABASE_CONFIG.bucket)
+        .upload(path, fileOrBlob, { contentType, upsert: false });
+
+      if (error) {
+        throw new Error(`Ошибка загрузки: ${error.message}`);
+      }
+      return data;
     },
 
     async remove(paths) {
       if (!paths || paths.length === 0) return true;
-      const url = `${SUPABASE_CONFIG.url}/storage/v1/object/${SUPABASE_CONFIG.bucket}`;
       const prefixes = Array.isArray(paths) ? paths : [paths];
-
       try {
-        const res = await this.fetchWithTimeout(url, {
-          method: "DELETE",
-          headers: this.getHeaders("application/json"),
-          body: JSON.stringify({ prefixes })
-        }, 8000);
-        return res.ok;
+        const { error } = await getSupabase()
+          .storage
+          .from(SUPABASE_CONFIG.bucket)
+          .remove(prefixes);
+        if (error) {
+          console.warn("Storage remove note:", error);
+          return false;
+        }
+        return true;
       } catch (e) {
         console.warn("Storage remove note:", e);
         return false;
       }
     },
 
-    async fetchJson(path) {
-      try {
-        const url = this.getPublicUrl(path) + "?t=" + Date.now();
-        const res = await this.fetchWithTimeout(url, { cache: "no-store" }, 6000);
-        if (!res.ok) return null;
-        return await res.json();
-      } catch (e) {
-        console.warn("fetchJson note:", path, e);
+    async getSignedUrl(path, downloadName = null, expiresIn = 120) {
+      if (!path || typeof path !== "string" || path.includes("..") || path.startsWith("/")) {
         return null;
       }
-    },
-
-    async saveJson(path, data) {
-      const jsonStr = JSON.stringify(data, null, 2);
-      const blob = new Blob([jsonStr], { type: "application/json" });
-      return await this.upload(path, blob, true);
+      try {
+        const options = downloadName ? { download: downloadName } : undefined;
+        const { data, error } = await getSupabase()
+          .storage
+          .from(SUPABASE_CONFIG.bucket)
+          .createSignedUrl(path, expiresIn, options);
+        if (error || !data?.signedUrl) {
+          return null;
+        }
+        return getSafeSupabaseUrl(data.signedUrl);
+      } catch (e) {
+        console.warn("getSignedUrl note:", e);
+        return null;
+      }
     }
   };
 
@@ -358,6 +427,10 @@
   window.alert = (msg) => customAlert({ message: String(msg) });
 
   window.addEventListener("DOMContentLoaded", async () => {
+    setTheme(localStorage.getItem("disk_theme") || "cobalt");
+    setupDelegatedEvents();
+    setupInputHandlers();
+    setupCustomDialogBackdrop();
     setupPinInputs();
     setupDragAndDrop();
     setupGlobalShortcuts();
@@ -365,59 +438,13 @@
 
     setDeviceRoleUI(localStorage.getItem("disk_is_master_device") === "true" ? "master" : "college");
 
-    const savedMasterToken = localStorage.getItem("disk_master_token");
-    const savedMasterAesJwk = localStorage.getItem("disk_master_aes_jwk");
-    const savedCollegeToken = localStorage.getItem("disk_college_token");
-    const savedSessionId = localStorage.getItem("disk_session_id");
-    const savedRole = localStorage.getItem("disk_device_role") || "college";
-
+    // Purge any legacy persisted credentials/keys from localStorage
     localStorage.removeItem("disk_auth_pin");
+    localStorage.removeItem("disk_college_token");
+    localStorage.removeItem("disk_master_token");
+    localStorage.removeItem("disk_master_aes_jwk");
 
-    let masterAutoOk = false;
-    if (savedRole === "master" && savedMasterToken && savedMasterAesJwk && timingSafeEqualStr(savedMasterToken, MASTER_PASSWORD_PBKDF2_HASH)) {
-      const importedKey = await importMasterAesKeyFromJwk(savedMasterAesJwk);
-      if (importedKey) {
-        masterAesCryptoKey = importedKey;
-        currentDeviceRole = "master";
-        masterAutoOk = true;
-      }
-    }
-
-    if (masterAutoOk) {
-      registerCurrentSession().catch(() => {});
-      await unlockDisk();
-    } else if (savedCollegeToken && (await isCollegeTokenValid(savedCollegeToken))) {
-      currentDeviceRole = "college";
-      localStorage.setItem("disk_device_role", "college");
-      localStorage.removeItem("disk_is_master_device");
-      localStorage.removeItem("disk_master_token");
-      localStorage.removeItem("disk_master_aes_jwk");
-
-      if (savedSessionId) {
-        const isRevoked = await isSessionRevokedInCloud(savedSessionId);
-        if (isRevoked) {
-          localStorage.removeItem("disk_college_token");
-          localStorage.removeItem("disk_session_id");
-          localStorage.removeItem("disk_device_role");
-          showPinScreen();
-          customAlert({
-            title: "Доступ закрыт",
-            message: "Предыдущая сессия на этом ПК была завершена удаленно с вашего основного устройства.",
-            type: "warning"
-          });
-          startBackgroundSync();
-          return;
-        }
-      }
-      registerCurrentSession().catch(() => {});
-      await unlockDisk();
-    } else {
-      localStorage.removeItem("disk_college_token");
-      localStorage.removeItem("disk_master_token");
-      localStorage.removeItem("disk_master_aes_jwk");
-      showPinScreen();
-    }
-
+    showPinScreen();
     startBackgroundSync();
   });
 
@@ -453,112 +480,36 @@
 
   function setupGlobalShortcuts() {
     document.addEventListener("keydown", (e) => {
+      if (e.key === "/" && isUnlocked) {
+        const active = document.activeElement;
+        const isTyping = active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT" || active.isContentEditable);
+        if (!isTyping) {
+          e.preventDefault();
+          document.getElementById("fileSearchInput")?.focus();
+          return;
+        }
+      }
       if (e.key === "Escape") {
-        const previewModal = document.getElementById("previewModal");
-        const createModal = document.getElementById("createSubjectModal");
-        const renameModal = document.getElementById("renameSubjectModal");
-        const uploadSelectModal = document.getElementById("selectUploadSubjectModal");
-        const devicesModal = document.getElementById("devicesModal");
-        const weeklyCodeModal = document.getElementById("weeklyCodeModal");
-
-        if (previewModal && !previewModal.classList.contains("hidden")) {
-          closePreviewModal();
-        } else if (createModal && !createModal.classList.contains("hidden")) {
-          closeCreateSubjectModal();
-        } else if (renameModal && !renameModal.classList.contains("hidden")) {
-          closeRenameSubjectModal();
-        } else if (uploadSelectModal && !uploadSelectModal.classList.contains("hidden")) {
-          closeSelectUploadSubjectModal();
-        } else if (devicesModal && !devicesModal.classList.contains("hidden")) {
-          closeDevicesModal();
-        } else if (weeklyCodeModal && !weeklyCodeModal.classList.contains("hidden")) {
-          closeWeeklyCodeModal();
+        const modals = [
+          ["previewModal", closePreviewModal],
+          ["createSubjectModal", closeCreateSubjectModal],
+          ["renameSubjectModal", closeRenameSubjectModal],
+          ["createSubfolderModal", closeCreateSubfolderModal],
+          ["renameSubfolderModal", closeRenameSubfolderModal],
+          ["moveFileModal", closeMoveFileModal],
+          ["selectUploadSubjectModal", closeSelectUploadSubjectModal],
+          ["devicesModal", closeDevicesModal],
+          ["weeklyCodeModal", closeWeeklyCodeModal]
+        ];
+        for (const [id, closeFn] of modals) {
+          const el = document.getElementById(id);
+          if (el && !el.classList.contains("hidden")) {
+            closeFn();
+            break;
+          }
         }
       }
     });
-  }
-
-  function sha256Sync(ascii) {
-    function rightRotate(value, amount) {
-      return (value >>> amount) | (value << (32 - amount));
-    }
-    const mathPow = Math.pow;
-    const lengthProperty = 'length';
-    let i, j;
-    let result = '';
-    const words = [];
-    const hash = [
-      0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-      0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
-    ];
-    const k = [
-      0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-      0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-      0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-      0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-      0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-      0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-      0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-      0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
-    ];
-
-    const utf8 = unescape(encodeURIComponent(ascii));
-    const len = utf8.length;
-    for (i = 0; i < len; i++) {
-      words[i >> 2] = (words[i >> 2] || 0) | ((utf8.charCodeAt(i) & 0xff) << (24 - (i % 4) * 8));
-    }
-    words[len >> 2] = (words[len >> 2] || 0) | (0x80 << (24 - (len % 4) * 8));
-    const totalWords = (((len + 8) >> 6) + 1) * 16;
-    for (i = (len >> 2) + 1; i < totalWords; i++) {
-      words[i] = 0;
-    }
-    words[totalWords - 1] = len * 8;
-
-    for (j = 0; j < totalWords; j += 16) {
-      const w = [];
-      for (i = 0; i < 16; i++) {
-        w[i] = words[j + i] | 0;
-      }
-      for (i = 16; i < 64; i++) {
-        const gamma0 = rightRotate(w[i - 15], 7) ^ rightRotate(w[i - 15], 18) ^ (w[i - 15] >>> 3);
-        const gamma1 = rightRotate(w[i - 2], 17) ^ rightRotate(w[i - 2], 19) ^ (w[i - 2] >>> 10);
-        w[i] = ((w[i - 16] + gamma0 + w[i - 7] + gamma1) | 0);
-      }
-
-      let [a, b, c, d, e, f, g, h] = hash;
-
-      for (i = 0; i < 64; i++) {
-        const s1 = rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25);
-        const ch = (e & f) ^ ((~e) & g);
-        const temp1 = ((h + s1 + ch + k[i] + w[i]) | 0);
-        const s0 = rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22);
-        const maj = (a & b) ^ (a & c) ^ (b & c);
-        const temp2 = ((s0 + maj) | 0);
-
-        h = g;
-        g = f;
-        f = e;
-        e = ((d + temp1) | 0);
-        d = c;
-        c = b;
-        b = a;
-        a = ((temp1 + temp2) | 0);
-      }
-
-      hash[0] = (hash[0] + a) | 0;
-      hash[1] = (hash[1] + b) | 0;
-      hash[2] = (hash[2] + c) | 0;
-      hash[3] = (hash[3] + d) | 0;
-      hash[4] = (hash[4] + e) | 0;
-      hash[5] = (hash[5] + f) | 0;
-      hash[6] = (hash[7] ? hash[6] + g : hash[6] + g) | 0;
-      hash[7] = (hash[7] + h) | 0;
-    }
-
-    for (i = 0; i < 8; i++) {
-      result += ('00000000' + (hash[i] >>> 0).toString(16)).slice(-8);
-    }
-    return result.toLowerCase();
   }
 
   function getCurrentWeekMeta() {
@@ -598,197 +549,18 @@
     badge.innerText = `НЕДЕЛЯ ${info.weekNum} • ДО ${info.nextMonFormatted.toUpperCase()}`;
   }
 
-  function timingSafeEqualStr(a, b) {
-    if (typeof a !== "string" || typeof b !== "string") return false;
-    if (a.length !== b.length) return false;
-    let diff = 0;
-    for (let i = 0; i < a.length; i++) {
-      diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-    }
-    return diff === 0;
-  }
-
-  function bytesToHex(bytes) {
-    return Array.from(bytes).map(b => ("0" + b.toString(16)).slice(-2)).join("");
-  }
-
-  function bytesToBase64(bytes) {
-    let bin = "";
-    for (let i = 0; i < bytes.length; i++) {
-      bin += String.fromCharCode(bytes[i]);
-    }
-    return btoa(bin);
-  }
-
-  function base64ToBytes(b64) {
-    const bin = atob(b64);
-    const arr = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) {
-      arr[i] = bin.charCodeAt(i);
-    }
-    return arr;
-  }
-
-  async function derivePbkdf2HashHex(secret, saltStr, iterations = MASTER_PBKDF2_ITERATIONS) {
-    if (!secret || !saltStr || !window.crypto || !crypto.subtle || !window.TextEncoder) {
-      return null;
-    }
-    const enc = new TextEncoder();
-    const keyMaterial = await crypto.subtle.importKey(
-      "raw",
-      enc.encode(secret),
-      "PBKDF2",
-      false,
-      ["deriveBits"]
-    );
-    const derivedBits = await crypto.subtle.deriveBits(
-      {
-        name: "PBKDF2",
-        salt: enc.encode(saltStr),
-        iterations: iterations,
-        hash: "SHA-256"
-      },
-      keyMaterial,
-      256
-    );
-    return bytesToHex(new Uint8Array(derivedBits));
-  }
-
-  async function deriveMasterHashHex(password) {
-    return await derivePbkdf2HashHex(password, MASTER_PBKDF2_SALT, MASTER_PBKDF2_ITERATIONS);
-  }
-
-  async function deriveMasterAesKey(password) {
-    if (!password || !window.crypto || !crypto.subtle || !window.TextEncoder) {
-      return null;
-    }
-    const enc = new TextEncoder();
-    const keyMaterial = await crypto.subtle.importKey(
-      "raw",
-      enc.encode(password),
-      "PBKDF2",
-      false,
-      ["deriveKey"]
-    );
-    return await crypto.subtle.deriveKey(
-      {
-        name: "PBKDF2",
-        salt: enc.encode(MASTER_AES_WRAP_SALT),
-        iterations: MASTER_PBKDF2_ITERATIONS,
-        hash: "SHA-256"
-      },
-      keyMaterial,
-      { name: "AES-GCM", length: 256 },
-      true,
-      ["encrypt", "decrypt"]
-    );
-  }
-
-  async function exportMasterAesKeyToJwk(aesKey) {
-    if (!aesKey || !window.crypto || !crypto.subtle) return null;
-    try {
-      return JSON.stringify(await crypto.subtle.exportKey("jwk", aesKey));
-    } catch (e) {
-      return null;
-    }
-  }
-
-  async function importMasterAesKeyFromJwk(jwkStr) {
-    if (!jwkStr || !window.crypto || !crypto.subtle) return null;
-    try {
-      const jwk = JSON.parse(jwkStr);
-      return await crypto.subtle.importKey(
-        "jwk",
-        jwk,
-        { name: "AES-GCM" },
-        true,
-        ["encrypt", "decrypt"]
-      );
-    } catch (e) {
-      return null;
-    }
-  }
-
-  async function encryptWeeklyCodeForMaster(code, weekNum, aesKey) {
-    const enc = new TextEncoder();
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const plaintext = enc.encode(JSON.stringify({ code, weekNum }));
-    const cipherBuf = await crypto.subtle.encrypt(
-      { name: "AES-GCM", iv },
-      aesKey,
-      plaintext
-    );
-    return {
-      iv: bytesToBase64(iv),
-      ciphertext: bytesToBase64(new Uint8Array(cipherBuf))
-    };
-  }
-
-  async function decryptWeeklyCodeForMaster(encryptedObj, aesKey) {
-    if (!encryptedObj || !encryptedObj.iv || !encryptedObj.ciphertext || !aesKey) {
-      return null;
-    }
-    try {
-      const iv = base64ToBytes(encryptedObj.iv);
-      const data = base64ToBytes(encryptedObj.ciphertext);
-      const plainBuf = await crypto.subtle.decrypt(
-        { name: "AES-GCM", iv },
-        aesKey,
-        data
-      );
-      const dec = new TextDecoder().decode(plainBuf);
-      return JSON.parse(dec);
-    } catch (e) {
-      return null;
-    }
-  }
-
-  function generateRandom8DigitCode() {
-    const max = 100000000;
-    const limit = Math.floor(0x100000000 / max) * max;
-    const arr = new Uint32Array(1);
-    let rand = 0;
-    do {
-      crypto.getRandomValues(arr);
-      rand = arr[0];
-    } while (rand >= limit);
-    return String(rand % max).padStart(8, "0");
-  }
-
   async function ensureMasterWeeklyCode(forceRotate = false) {
-    if (currentDeviceRole !== "master" || !masterAesCryptoKey) return null;
-    const { weekNum } = getCurrentWeekMeta();
-
+    if (!isUnlocked || currentDeviceRole !== "master") return null;
     try {
-      const db = forceRotate ? null : await StorageService.fetchJson(WEEKLY_CODE_STORAGE_PATH);
-      if (db && db.weekNum === weekNum && db.encryptedForMaster && db.verifierHash) {
-        const decrypted = await decryptWeeklyCodeForMaster(db.encryptedForMaster, masterAesCryptoKey);
-        if (decrypted && decrypted.weekNum === weekNum && /^\d{8}$/.test(String(decrypted.code))) {
-          currentWeeklyCodePlain = String(decrypted.code);
-          weeklyCodeDbCache = db;
-          return currentWeeklyCodePlain;
-        }
+      const res = await callDiskApi({
+        action: "master_weekly_code",
+        forceRotate: Boolean(forceRotate)
+      });
+      if (res && /^\d{8}$/.test(String(res.code || ""))) {
+        currentWeeklyCodePlain = String(res.code);
+        return currentWeeklyCodePlain;
       }
-
-      const newCode = generateRandom8DigitCode();
-      const saltBytes = crypto.getRandomValues(new Uint8Array(16));
-      const saltHex = bytesToHex(saltBytes);
-      const verifierHash = await derivePbkdf2HashHex(newCode, saltHex, MASTER_PBKDF2_ITERATIONS);
-      const encryptedForMaster = await encryptWeeklyCodeForMaster(newCode, weekNum, masterAesCryptoKey);
-
-      const payload = {
-        weekNum,
-        salt: saltHex,
-        iterations: MASTER_PBKDF2_ITERATIONS,
-        verifierHash,
-        encryptedForMaster,
-        updatedAt: Date.now()
-      };
-
-      await StorageService.saveJson(WEEKLY_CODE_STORAGE_PATH, payload);
-      currentWeeklyCodePlain = newCode;
-      weeklyCodeDbCache = payload;
-      return newCode;
+      return currentWeeklyCodePlain;
     } catch (e) {
       console.warn("ensureMasterWeeklyCode error:", e);
       return currentWeeklyCodePlain;
@@ -796,7 +568,7 @@
   }
 
   async function rotateWeeklyCode() {
-    if (currentDeviceRole !== "master") return;
+    if (!isUnlocked || currentDeviceRole !== "master") return;
     const btn = document.getElementById("btnRotateWeeklyCode");
     const origHtml = btn ? btn.innerHTML : "";
     if (btn) {
@@ -822,45 +594,6 @@
     }
   }
 
-  async function isMasterPinValid(inputPassword) {
-    if (!inputPassword) return false;
-    const derivedHash = await deriveMasterHashHex(String(inputPassword));
-    return timingSafeEqualStr(derivedHash, MASTER_PASSWORD_PBKDF2_HASH);
-  }
-
-  async function isWeeklyPinValid(inputPin) {
-    if (!inputPin) return { ok: false, reason: "invalid" };
-    const trimmed = inputPin.toString().trim();
-    if (!/^\d{8}$/.test(trimmed)) return { ok: false, reason: "invalid" };
-
-    const { weekNum } = getCurrentWeekMeta();
-    const db = await StorageService.fetchJson(WEEKLY_CODE_STORAGE_PATH);
-    if (!db || db.weekNum !== weekNum || !db.salt || !db.verifierHash) {
-      return { ok: false, reason: "not_issued" };
-    }
-
-    const iterations = Number(db.iterations) || MASTER_PBKDF2_ITERATIONS;
-    const computedHash = await derivePbkdf2HashHex(trimmed, db.salt, iterations);
-    if (!computedHash || !timingSafeEqualStr(computedHash, db.verifierHash)) {
-      return { ok: false, reason: "invalid" };
-    }
-    return { ok: true, verifierHash: computedHash, weekNum };
-  }
-
-  async function isCollegeTokenValid(tokenStr) {
-    if (!tokenStr) return false;
-    try {
-      const parsed = JSON.parse(tokenStr);
-      const { weekNum } = getCurrentWeekMeta();
-      if (!parsed || parsed.weekNum !== weekNum || !parsed.verifierHash) return false;
-      const db = await StorageService.fetchJson(WEEKLY_CODE_STORAGE_PATH);
-      if (!db || db.weekNum !== weekNum || !db.verifierHash) return false;
-      return timingSafeEqualStr(parsed.verifierHash, db.verifierHash);
-    } catch (e) {
-      return false;
-    }
-  }
-
   function showPinScreen() {
     isUnlocked = false;
     document.getElementById("pinScreen")?.classList.remove("hidden");
@@ -868,7 +601,10 @@
     clearPinInputs();
     setTimeout(() => {
       if (selectedLoginRole === "master") {
-        document.getElementById("masterPasswordInput")?.focus();
+        const emailEl = document.getElementById("masterEmailInput");
+        const passEl = document.getElementById("masterPasswordInput");
+        if (emailEl && !emailEl.value.trim()) emailEl.focus();
+        else passEl?.focus();
       } else {
         document.getElementById("pin0")?.focus();
       }
@@ -898,6 +634,7 @@
     
     const devicesBtn = document.getElementById("devicesManagerBtn");
     const weeklyCodeWidget = document.getElementById("masterWeeklyCodeWidget");
+    const createSubjBtn = document.getElementById("btnCreateSubject");
 
     if (currentDeviceRole === "master") {
       devicesBtn?.classList.remove("hidden");
@@ -905,14 +642,19 @@
 
       weeklyCodeWidget?.classList.remove("hidden");
       weeklyCodeWidget?.classList.add("inline-flex");
+
+      createSubjBtn?.classList.remove("hidden");
       await ensureMasterWeeklyCode(false);
       checkAndNotifyWeeklyCodeOnMaster();
+      await checkSessionsStatus();
     } else {
       devicesBtn?.classList.add("hidden");
       devicesBtn?.classList.remove("inline-flex");
 
       weeklyCodeWidget?.classList.add("hidden");
       weeklyCodeWidget?.classList.remove("inline-flex");
+
+      createSubjBtn?.classList.add("hidden");
     }
 
     initIcons();
@@ -931,10 +673,11 @@
     localStorage.removeItem("disk_college_token");
     localStorage.removeItem("disk_master_token");
     localStorage.removeItem("disk_master_aes_jwk");
-    masterAesCryptoKey = null;
+    localStorage.removeItem("disk_session_id");
+    currentSessionId = "";
     currentWeeklyCodePlain = null;
-    weeklyCodeDbCache = null;
     isUnlocked = false;
+    try { getSupabase().auth.signOut().catch(() => {}); } catch (_) {}
     if (syncIntervalId) {
       clearInterval(syncIntervalId);
       syncIntervalId = null;
@@ -1080,6 +823,22 @@
       });
     }
 
+    const masterEmailInput = document.getElementById("masterEmailInput");
+    if (masterEmailInput && !masterEmailInput.dataset.bound) {
+      masterEmailInput.dataset.bound = "1";
+      const savedEmail = localStorage.getItem("disk_master_email") || "";
+      if (savedEmail && !masterEmailInput.value) masterEmailInput.value = savedEmail;
+      masterEmailInput.addEventListener("input", () => {
+        document.getElementById("pinError")?.classList.add("hidden");
+      });
+      masterEmailInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          document.getElementById("masterPasswordInput")?.focus();
+        }
+      });
+    }
+
     const masterInput = document.getElementById("masterPasswordInput");
     if (masterInput && !masterInput.dataset.bound) {
       masterInput.dataset.bound = "1";
@@ -1127,11 +886,22 @@
     }
 
     if (selectedLoginRole === "master") {
+      const emailInput = document.getElementById("masterEmailInput");
       const masterInput = document.getElementById("masterPasswordInput");
+      const emailVal = emailInput ? emailInput.value.trim() : "";
       const masterVal = masterInput ? masterInput.value : "";
+
+      if (!emailVal || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
+        if (errorEl) {
+          errorEl.innerText = "Пожалуйста, введите корректный email владельца.";
+          errorEl.classList.remove("hidden");
+        }
+        emailInput?.focus();
+        return;
+      }
       if (!masterVal) {
         if (errorEl) {
-          errorEl.innerText = "Пожалуйста, введите мастер-пароль.";
+          errorEl.innerText = "Пожалуйста, введите пароль владельца.";
           errorEl.classList.remove("hidden");
         }
         if (masterInput) {
@@ -1141,7 +911,7 @@
         }
         return;
       }
-      processPinAttempt(masterVal);
+      processPinAttempt({ email: emailVal, password: masterVal });
       return;
     }
 
@@ -1190,17 +960,42 @@
 
     try {
       const errorEl = document.getElementById("pinError");
-      const rememberCheckbox = document.getElementById("rememberPinCheckbox");
+      const devInfo = detectDeviceInfo();
 
       if (selectedLoginRole === "master") {
-        const derivedHash = await deriveMasterHashHex(String(secret));
-        if (!timingSafeEqualStr(derivedHash, MASTER_PASSWORD_PBKDF2_HASH)) {
+        const sb = getSupabase();
+        const { data: authData, error: authErr } = await sb.auth.signInWithPassword({
+          email: String(secret.email || ""),
+          password: String(secret.password || "")
+        });
+
+        const userRole = authData?.user?.app_metadata?.role;
+        if (authErr || !authData?.session || userRole !== "master") {
+          if (authErr) {
+            console.warn("Supabase master signIn error:", authErr.message || authErr);
+          }
+          if (authData?.session && userRole !== "master") {
+            await sb.auth.signOut().catch(() => {});
+          }
           failedPinAttempts++;
+          sessionStorage.setItem("disk_failed_attempts", String(failedPinAttempts));
           if (failedPinAttempts >= 5) {
             pinLockoutUntil = Date.now() + 30000;
+            sessionStorage.setItem("disk_lockout_until", String(pinLockoutUntil));
           }
           if (errorEl) {
-            errorEl.innerText = "Неверный мастер-пароль! Попробуйте снова.";
+            const msg = String(authErr?.message || "");
+            if (authData?.session && userRole !== "master") {
+              errorEl.innerText = "Эта учётная запись не имеет прав владельца (master).";
+            } else if (/email not confirmed/i.test(msg)) {
+              errorEl.innerText = "Email не подтверждён в Supabase Auth (откройте Users → Confirm user).";
+            } else if (/invalid login credentials/i.test(msg)) {
+              errorEl.innerText = "Неверный email или пароль учётной записи Supabase Auth.";
+            } else if (msg) {
+              errorEl.innerText = `Ошибка входа: ${msg}`;
+            } else {
+              errorEl.innerText = "Неверный email или пароль! Попробуйте снова.";
+            }
             errorEl.classList.remove("hidden");
           }
           const masterInput = document.getElementById("masterPasswordInput");
@@ -1215,40 +1010,49 @@
 
         failedPinAttempts = 0;
         pinLockoutUntil = 0;
-        masterAesCryptoKey = await deriveMasterAesKey(String(secret));
+        sessionStorage.removeItem("disk_failed_attempts");
+        sessionStorage.removeItem("disk_lockout_until");
         currentDeviceRole = "master";
+        localStorage.setItem("disk_master_email", String(secret.email || ""));
         localStorage.setItem("disk_is_master_device", "true");
         localStorage.setItem("disk_device_role", "master");
         localStorage.removeItem("disk_auth_pin");
         localStorage.removeItem("disk_college_token");
+        localStorage.removeItem("disk_master_token");
+        localStorage.removeItem("disk_master_aes_jwk");
+        localStorage.removeItem("disk_session_id");
 
-        if (rememberCheckbox && rememberCheckbox.checked && derivedHash) {
-          localStorage.setItem("disk_master_token", derivedHash);
-          const jwkStr = await exportMasterAesKeyToJwk(masterAesCryptoKey);
-          if (jwkStr) {
-            localStorage.setItem("disk_master_aes_jwk", jwkStr);
-          }
-        } else {
-          localStorage.removeItem("disk_master_token");
-          localStorage.removeItem("disk_master_aes_jwk");
+        try {
+          const sessRes = await callDiskApi({
+            action: "register_master_session",
+            deviceInfo: devInfo.fullStr,
+            deviceType: devInfo.typeStr,
+            isMobile: devInfo.isMobile || devInfo.isTablet
+          });
+          currentSessionId = sessRes?.sessionId || "";
+        } catch (e) {
+          console.warn("register_master_session note:", e);
         }
       } else {
-        const check = await isWeeklyPinValid(secret);
-        if (!check.ok) {
-          if (check.reason === "not_issued") {
-            if (errorEl) {
-              errorEl.innerText = "Код на эту неделю ещё не сгенерирован. Войдите сначала с «Основного ПК», чтобы активировать код.";
-              errorEl.classList.remove("hidden");
-            }
-          } else {
-            failedPinAttempts++;
-            if (failedPinAttempts >= 5) {
-              pinLockoutUntil = Date.now() + 30000;
-            }
-            if (errorEl) {
-              errorEl.innerText = "Неверный код доступа! Попробуйте снова.";
-              errorEl.classList.remove("hidden");
-            }
+        let loginRes = null;
+        try {
+          loginRes = await callDiskApi({
+            action: "college_login",
+            code: String(secret || "").trim(),
+            deviceInfo: devInfo.fullStr,
+            deviceType: devInfo.typeStr,
+            isMobile: devInfo.isMobile || devInfo.isTablet
+          });
+        } catch (apiErr) {
+          failedPinAttempts++;
+          sessionStorage.setItem("disk_failed_attempts", String(failedPinAttempts));
+          if (failedPinAttempts >= 5 || apiErr.status === 429) {
+            pinLockoutUntil = Date.now() + 30000;
+            sessionStorage.setItem("disk_lockout_until", String(pinLockoutUntil));
+          }
+          if (errorEl) {
+            errorEl.innerText = apiErr.message || "Неверный код доступа! Попробуйте снова.";
+            errorEl.classList.remove("hidden");
           }
           const container = document.getElementById("pinInputsContainer");
           if (container) {
@@ -1260,28 +1064,32 @@
           return;
         }
 
+        if (!loginRes?.session?.access_token || !loginRes?.session?.refresh_token) {
+          throw new Error("Сервер не вернул токен сессии");
+        }
+
+        const { error: setSessErr } = await getSupabase().auth.setSession({
+          access_token: loginRes.session.access_token,
+          refresh_token: loginRes.session.refresh_token
+        });
+        if (setSessErr) throw setSessErr;
+
         failedPinAttempts = 0;
         pinLockoutUntil = 0;
+        sessionStorage.removeItem("disk_failed_attempts");
+        sessionStorage.removeItem("disk_lockout_until");
         currentDeviceRole = "college";
+        currentSessionId = loginRes.sessionId || "";
         localStorage.removeItem("disk_is_master_device");
         localStorage.removeItem("disk_master_token");
         localStorage.removeItem("disk_master_aes_jwk");
         localStorage.removeItem("disk_auth_pin");
+        localStorage.removeItem("disk_college_token");
+        localStorage.removeItem("disk_session_id");
         localStorage.setItem("disk_device_role", "college");
-
-        if (rememberCheckbox && rememberCheckbox.checked) {
-          localStorage.setItem("disk_college_token", JSON.stringify({
-            weekNum: check.weekNum,
-            verifierHash: check.verifierHash
-          }));
-        } else {
-          localStorage.removeItem("disk_college_token");
-        }
       }
 
       errorEl?.classList.add("hidden");
-
-      registerCurrentSession().catch(() => {});
 
       await unlockDisk();
       showToast(currentDeviceRole === "master" ? "Вход выполнен: Основное устройство (Владелец)" : "Вход выполнен: ПК в колледже (Учебная сессия)", "success");
@@ -1300,16 +1108,22 @@
 
   function normalizeFolders(list) {
     if (!Array.isArray(list)) return [];
-    return list.map(f => ({
-      id: f.id,
-      name: f.name,
-      createdAt: f.createdAt || new Date().toISOString(),
-      subfolders: Array.isArray(f.subfolders) ? f.subfolders.map(s => ({
-        id: s.id,
-        name: s.name,
-        createdAt: s.createdAt || new Date().toISOString()
-      })) : []
-    }));
+    return list
+      .filter(f => f && typeof f.id === "string" && typeof f.name === "string")
+      .map(f => ({
+        id: String(f.id),
+        name: String(f.name),
+        createdAt: String(f.createdAt || new Date().toISOString()),
+        subfolders: Array.isArray(f.subfolders)
+          ? f.subfolders
+              .filter(s => s && typeof s.id === "string" && typeof s.name === "string")
+              .map(s => ({
+                id: String(s.id),
+                name: String(s.name),
+                createdAt: String(s.createdAt || new Date().toISOString())
+              }))
+          : []
+      }));
   }
 
   function formatFolderSize(files) {
@@ -1320,38 +1134,51 @@
   }
 
   async function syncFoldersFromCloud() {
-    const data = await StorageService.fetchJson("folders_db.json");
-    
-    if (data === null || data === undefined) {
-      return false;
-    }
-
-    const dataStr = JSON.stringify(data);
-    if (dataStr === lastFoldersSyncCache) {
-      return false;
-    }
-    lastFoldersSyncCache = dataStr;
-
-    if (Array.isArray(data) && data.length > 0) {
-      foldersDb = normalizeFolders(data);
-      return true;
-    }
-
-    if (Array.isArray(data) && data.length === 0 && foldersDb.length === 0 && typeof DEFAULT_SUBJECTS !== "undefined") {
-      foldersDb = normalizeFolders(DEFAULT_SUBJECTS);
-      await saveFoldersToCloud();
-      return true;
-    }
-    return false;
-  }
-
-  async function saveFoldersToCloud() {
     try {
-      lastFoldersSyncCache = JSON.stringify(foldersDb);
-      await StorageService.saveJson("folders_db.json", foldersDb);
+      const { data, error } = await getSupabase()
+        .from("subjects")
+        .select("*")
+        .order("created_at", { ascending: true });
+
+      if (error) {
+        console.warn("syncFoldersFromCloud error:", error);
+        return false;
+      }
+
+      const rows = Array.isArray(data) ? data : [];
+      if (rows.length === 0 && currentDeviceRole === "master" && typeof DEFAULT_SUBJECTS !== "undefined" && DEFAULT_SUBJECTS.length > 0) {
+        const seeded = normalizeFolders(DEFAULT_SUBJECTS);
+        const { error: seedErr } = await getSupabase()
+          .from("subjects")
+          .upsert(seeded.map(f => ({
+            id: f.id,
+            name: f.name,
+            subfolders: f.subfolders,
+            created_at: f.createdAt
+          })));
+        if (!seedErr) {
+          foldersDb = seeded;
+          lastFoldersSyncCache = JSON.stringify(foldersDb);
+          return true;
+        }
+      }
+
+      const normalized = normalizeFolders(rows.map(r => ({
+        id: r.id,
+        name: r.name,
+        createdAt: r.created_at,
+        subfolders: r.subfolders
+      })));
+      const dataStr = JSON.stringify(normalized);
+      if (dataStr === lastFoldersSyncCache) {
+        return false;
+      }
+      lastFoldersSyncCache = dataStr;
+      foldersDb = normalized;
+      return true;
     } catch (e) {
-      console.warn("Failed to save folders:", e);
-      showToast("Не удалось синхронизировать папки с облаком", "error");
+      console.warn("syncFoldersFromCloud exception:", e);
+      return false;
     }
   }
 
@@ -1367,8 +1194,8 @@
         role="button"
         tabindex="0"
         aria-current="${isAllSelected ? 'true' : 'false'}"
-        onclick="selectSubject('ALL')"
-        onkeydown="if(event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectSubject('ALL'); }"
+        data-action="select-subject"
+        data-subject-id="ALL"
         class="nav-item ${isAllSelected ? 'active' : ''}"
       >
         <i data-lucide="layout-dashboard" class="icon"></i>
@@ -1385,24 +1212,27 @@
       const subfolders = folder.subfolders || [];
       const hasSubfolders = subfolders.length > 0;
 
+      const isMaster = currentDeviceRole === "master";
       html += `
         <div class="space-y-0.5">
           <div 
             role="button"
             tabindex="0"
             aria-current="${isSelected && !currentSubfolderId ? 'true' : 'false'}"
-            onclick="selectSubject('${safeFolderId}')"
-            onkeydown="if(event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectSubject('${safeFolderId}'); }"
+            data-action="select-subject"
+            data-subject-id="${safeFolderId}"
             class="nav-item ${isSelected && !currentSubfolderId ? 'active' : ''}"
           >
             <i data-lucide="${isSelected ? 'folder-open' : 'folder'}" class="icon" style="color: ${isSelected ? 'var(--accent)' : '#f5a623'}"></i>
             <span class="truncate font-medium">${escapeHtml(folder.name)}</span>
             <span class="nav-count">${count}</span>
 
-            <div class="nav-actions" onclick="event.stopPropagation()">
+            ${isMaster ? `
+            <div class="nav-actions">
               <button 
                 type="button"
-                onclick="event.stopPropagation(); openCreateSubfolderModal('${safeFolderId}')"
+                data-action="open-create-subfolder"
+                data-subject-id="${safeFolderId}"
                 title="Создать подпапку"
                 aria-label="Создать подпапку в ${escapeHtml(folder.name)}"
                 class="nav-action-btn"
@@ -1411,7 +1241,8 @@
               </button>
               <button 
                 type="button"
-                onclick="event.stopPropagation(); openRenameSubjectModal('${safeFolderId}')"
+                data-action="open-rename-subject"
+                data-subject-id="${safeFolderId}"
                 title="Переименовать предмет"
                 aria-label="Переименовать предмет ${escapeHtml(folder.name)}"
                 class="nav-action-btn"
@@ -1420,14 +1251,15 @@
               </button>
               <button 
                 type="button"
-                onclick="event.stopPropagation(); deleteSubject('${safeFolderId}')"
+                data-action="delete-subject"
+                data-subject-id="${safeFolderId}"
                 title="Удалить предмет"
                 aria-label="Удалить предмет ${escapeHtml(folder.name)}"
                 class="nav-action-btn danger"
               >
                 <i data-lucide="trash-2" style="width:12px;height:12px"></i>
               </button>
-            </div>
+            </div>` : ""}
           </div>
       `;
 
@@ -1442,20 +1274,23 @@
             <div 
               role="button"
               tabindex="0"
-              onclick="event.stopPropagation(); selectSubjectAndSubfolder('${safeFolderId}', '${safeSubId}')"
+              data-action="select-subject-subfolder"
+              data-subject-id="${safeFolderId}"
+              data-subfolder-id="${safeSubId}"
               class="nav-item text-xs !py-1 ${isSubSelected ? 'active' : ''}"
             >
               <i data-lucide="corner-down-right" class="icon !w-3.5 !h-3.5" style="color: ${isSubSelected ? 'var(--accent)' : 'var(--text-3)'}"></i>
               <span class="truncate">${escapeHtml(sub.name)}</span>
               <span class="nav-count">${subCount}</span>
-              <div class="nav-actions" onclick="event.stopPropagation()">
-                <button class="nav-action-btn" onclick="openRenameSubfolderModal('${safeSubId}')" title="Переименовать подпапку">
+              ${isMaster ? `
+              <div class="nav-actions">
+                <button type="button" class="nav-action-btn" data-action="open-rename-subfolder" data-subject-id="${safeFolderId}" data-subfolder-id="${safeSubId}" title="Переименовать подпапку">
                   <i data-lucide="pencil" style="width:11px;height:11px"></i>
                 </button>
-                <button class="nav-action-btn danger" onclick="deleteSubfolder('${safeSubId}')" title="Удалить подпапку">
+                <button type="button" class="nav-action-btn danger" data-action="delete-subfolder" data-subject-id="${safeFolderId}" data-subfolder-id="${safeSubId}" title="Удалить подпапку">
                   <i data-lucide="trash-2" style="width:11px;height:11px"></i>
                 </button>
-              </div>
+              </div>` : ""}
             </div>
           `;
         });
@@ -1543,8 +1378,13 @@
         }
       }
       if (createSubBtn) {
-        createSubBtn.classList.remove("hidden");
-        createSubBtn.classList.add("inline-flex");
+        if (currentDeviceRole === "master") {
+          createSubBtn.classList.remove("hidden");
+          createSubBtn.classList.add("inline-flex");
+        } else {
+          createSubBtn.classList.add("hidden");
+          createSubBtn.classList.remove("inline-flex");
+        }
       }
     }
   }
@@ -1611,6 +1451,7 @@
   }
 
   async function submitCreateSubject() {
+    if (!isUnlocked || currentDeviceRole !== "master") return;
     const input = document.getElementById("newSubjectNameInput");
     const name = (input ? input.value : "").trim();
     
@@ -1640,8 +1481,19 @@
       subfolders: []
     };
 
+    const { error } = await getSupabase().from("subjects").insert({
+      id: newSubject.id,
+      name: newSubject.name,
+      subfolders: newSubject.subfolders,
+      created_at: newSubject.createdAt
+    });
+    if (error) {
+      showToast("Не удалось создать предмет: " + error.message, "error");
+      return;
+    }
+
     foldersDb.push(newSubject);
-    await saveFoldersToCloud();
+    lastFoldersSyncCache = JSON.stringify(foldersDb);
     closeCreateSubjectModal();
     selectSubject(newSubject.id);
     showToast(`Предмет «${name}» успешно создан!`, "success");
@@ -1669,6 +1521,7 @@
   }
 
   async function submitRenameSubject() {
+    if (!isUnlocked || currentDeviceRole !== "master") return;
     const id = document.getElementById("renameSubjectId")?.value;
     const input = document.getElementById("renameSubjectInput");
     const newName = (input ? input.value : "").trim();
@@ -1687,8 +1540,13 @@
 
     const folder = foldersDb.find(f => f.id === id);
     if (folder) {
+      const { error } = await getSupabase().from("subjects").update({ name: newName }).eq("id", id);
+      if (error) {
+        showToast("Не удалось переименовать предмет: " + error.message, "error");
+        return;
+      }
       folder.name = newName;
-      await saveFoldersToCloud();
+      lastFoldersSyncCache = JSON.stringify(foldersDb);
       closeRenameSubjectModal();
       updateHeaderBreadcrumbs();
       renderSubjectsNav();
@@ -1697,6 +1555,7 @@
   }
 
   async function deleteSubject(id) {
+    if (!isUnlocked || currentDeviceRole !== "master") return;
     const folder = foldersDb.find(f => f.id === id);
     if (!folder) return;
 
@@ -1724,11 +1583,16 @@
       }
     }
 
+    const { error } = await getSupabase().from("subjects").delete().eq("id", id);
+    if (error) {
+      showToast("Не удалось удалить предмет: " + error.message, "error");
+      return;
+    }
+
     filesDb = filesDb.filter(f => f.folderId !== id);
     foldersDb = foldersDb.filter(f => f.id !== id);
-
-    await saveFoldersToCloud();
-    await saveFilesToCloud();
+    lastFoldersSyncCache = JSON.stringify(foldersDb);
+    lastFilesSyncCache = JSON.stringify(filesDb);
 
     if (currentSubjectId === id) {
       selectSubject("ALL");
@@ -1772,6 +1636,7 @@
   }
 
   async function submitCreateSubfolder() {
+    if (!isUnlocked || currentDeviceRole !== "master") return;
     const subjId = createSubfolderTargetSubjId || (currentSubjectId !== "ALL" ? currentSubjectId : null);
     const folder = foldersDb.find(f => f.id === subjId);
     if (!folder) return;
@@ -1805,15 +1670,25 @@
       createdAt: new Date().toISOString()
     };
 
-    folder.subfolders.push(newSubfolder);
-    await saveFoldersToCloud();
+    const nextSubfolders = [...folder.subfolders, newSubfolder];
+    const { error } = await getSupabase().from("subjects").update({ subfolders: nextSubfolders }).eq("id", folder.id);
+    if (error) {
+      showToast("Не удалось создать папку: " + error.message, "error");
+      return;
+    }
+
+    folder.subfolders = nextSubfolders;
+    lastFoldersSyncCache = JSON.stringify(foldersDb);
     closeCreateSubfolderModal();
     selectSubjectAndSubfolder(folder.id, newSubfolder.id);
     showToast(`Папка «${name}» успешно создана!`, "success");
   }
 
-  function openRenameSubfolderModal(subId) {
-    const folder = foldersDb.find(f => f.id === currentSubjectId);
+  let renameSubfolderTargetSubjId = null;
+
+  function openRenameSubfolderModal(subId, subjId = null) {
+    const targetSubjId = subjId || currentSubjectId;
+    const folder = foldersDb.find(f => f.id === targetSubjId);
     if (!folder || !folder.subfolders) return;
     const sub = folder.subfolders.find(s => s.id === subId);
     if (!sub) return;
@@ -1823,6 +1698,7 @@
     const idHolder = document.getElementById("renameSubfolderId");
     if (!modal || !input || !idHolder) return;
 
+    renameSubfolderTargetSubjId = targetSubjId;
     idHolder.value = subId;
     input.value = sub.name;
     modal.classList.remove("hidden");
@@ -1834,9 +1710,11 @@
   function closeRenameSubfolderModal() {
     releaseFocus();
     document.getElementById("renameSubfolderModal")?.classList.add("hidden");
+    renameSubfolderTargetSubjId = null;
   }
 
   async function submitRenameSubfolder() {
+    if (!isUnlocked || currentDeviceRole !== "master") return;
     const id = document.getElementById("renameSubfolderId")?.value;
     const input = document.getElementById("renameSubfolderInput");
     const newName = (input ? input.value : "").trim();
@@ -1853,12 +1731,18 @@
       return;
     }
 
-    const folder = foldersDb.find(f => f.id === currentSubjectId);
+    const folder = foldersDb.find(f => f.id === (renameSubfolderTargetSubjId || currentSubjectId));
     if (!folder || !folder.subfolders) return;
     const sub = folder.subfolders.find(s => s.id === id);
     if (sub) {
-      sub.name = newName;
-      await saveFoldersToCloud();
+      const nextSubfolders = folder.subfolders.map(s => s.id === id ? { ...s, name: newName } : s);
+      const { error } = await getSupabase().from("subjects").update({ subfolders: nextSubfolders }).eq("id", folder.id);
+      if (error) {
+        showToast("Не удалось переименовать папку: " + error.message, "error");
+        return;
+      }
+      folder.subfolders = nextSubfolders;
+      lastFoldersSyncCache = JSON.stringify(foldersDb);
       closeRenameSubfolderModal();
       updateHeaderBreadcrumbs();
       renderSubjectsNav();
@@ -1867,13 +1751,15 @@
     }
   }
 
-  async function deleteSubfolder(subId) {
-    const folder = foldersDb.find(f => f.id === currentSubjectId);
+  async function deleteSubfolder(subId, subjId = null) {
+    if (!isUnlocked || currentDeviceRole !== "master") return;
+    const targetSubjId = subjId || currentSubjectId;
+    const folder = foldersDb.find(f => f.id === targetSubjId);
     if (!folder || !folder.subfolders) return;
     const sub = folder.subfolders.find(s => s.id === subId);
     if (!sub) return;
 
-    const subFiles = filesDb.filter(f => f.folderId === currentSubjectId && f.subfolderId === subId);
+    const subFiles = filesDb.filter(f => f.folderId === targetSubjId && f.subfolderId === subId);
     const count = subFiles.length;
 
     let confirmMsg = `Вы действительно хотите удалить папку «${sub.name}»?`;
@@ -1895,12 +1781,25 @@
       if (keys.length > 0) {
         await StorageService.remove(keys);
       }
-      filesDb = filesDb.filter(f => !(f.folderId === currentSubjectId && f.subfolderId === subId));
-      await saveFilesToCloud();
+      const ids = subFiles.map(f => f.id);
+      const { error: delFilesErr } = await getSupabase().from("files_index").delete().in("id", ids);
+      if (delFilesErr) {
+        showToast("Не удалось удалить записи файлов папки: " + delFilesErr.message, "error");
+        return;
+      }
+      filesDb = filesDb.filter(f => !(f.folderId === targetSubjId && f.subfolderId === subId));
+      lastFilesSyncCache = JSON.stringify(filesDb);
     }
 
-    folder.subfolders = folder.subfolders.filter(s => s.id !== subId);
-    await saveFoldersToCloud();
+    const nextSubfolders = folder.subfolders.filter(s => s.id !== subId);
+    const { error: updErr } = await getSupabase().from("subjects").update({ subfolders: nextSubfolders }).eq("id", folder.id);
+    if (updErr) {
+      showToast("Не удалось удалить папку: " + updErr.message, "error");
+      return;
+    }
+
+    folder.subfolders = nextSubfolders;
+    lastFoldersSyncCache = JSON.stringify(foldersDb);
 
     if (currentSubfolderId === subId) {
       selectSubfolder(null);
@@ -1970,6 +1869,7 @@
   }
 
   async function submitMoveFile() {
+    if (!isUnlocked || currentDeviceRole !== "master") return;
     const fileId = document.getElementById("moveFileTargetFileId")?.value;
     const radios = document.getElementsByName("moveTargetRadio");
     let selectedVal = null;
@@ -1990,9 +1890,17 @@
 
     const file = filesDb.find(f => f.id === fileId);
     if (file) {
+      const { error } = await getSupabase()
+        .from("files_index")
+        .update({ folder_id: targetFolderId, subfolder_id: finalSubId })
+        .eq("id", fileId);
+      if (error) {
+        showToast("Не удалось переместить файл: " + error.message, "error");
+        return;
+      }
       file.folderId = targetFolderId;
       file.subfolderId = finalSubId;
-      await saveFilesToCloud();
+      lastFilesSyncCache = JSON.stringify(filesDb);
       closeMoveFileModal();
       renderSubjectsNav();
       renderFiles();
@@ -2001,31 +1909,40 @@
   }
 
   async function syncFilesFromCloud() {
-    const data = await StorageService.fetchJson("cloud_index.json");
-    if (data === null || data === undefined) {
-      return false;
-    }
-
-    const dataStr = JSON.stringify(data);
-    if (dataStr === lastFilesSyncCache) {
-      return false;
-    }
-    lastFilesSyncCache = dataStr;
-
-    if (Array.isArray(data)) {
-      filesDb = data;
-      return true;
-    }
-    return false;
-  }
-
-  async function saveFilesToCloud() {
     try {
-      lastFilesSyncCache = JSON.stringify(filesDb);
-      await StorageService.saveJson("cloud_index.json", filesDb);
+      const { data, error } = await getSupabase()
+        .from("files_index")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        console.warn("syncFilesFromCloud error:", error);
+        return false;
+      }
+
+      const mapped = (Array.isArray(data) ? data : [])
+        .filter(f => f && typeof f.id === "string" && typeof f.name === "string")
+        .map(f => ({
+          id: String(f.id),
+          name: String(f.name),
+          folderId: String(f.folder_id || ""),
+          subfolderId: f.subfolder_id ? String(f.subfolder_id) : null,
+          size: Number(f.size_bytes) || 0,
+          sizeText: String(f.size_text || ""),
+          storageKey: typeof f.storage_key === "string" ? f.storage_key : "",
+          uploadedAt: String(f.uploaded_at || "")
+        }));
+
+      const dataStr = JSON.stringify(mapped);
+      if (dataStr === lastFilesSyncCache) {
+        return false;
+      }
+      lastFilesSyncCache = dataStr;
+      filesDb = mapped;
+      return true;
     } catch (e) {
-      console.warn("Failed to save files index:", e);
-      showToast("Ошибка сохранения списка файлов", "error");
+      console.warn("syncFilesFromCloud exception:", e);
+      return false;
     }
   }
 
@@ -2149,8 +2066,9 @@
       <div 
         role="button"
         tabindex="0"
-        onclick="selectSubjectAndSubfolder('${safeFolderId}', '${safeSubId}')"
-        onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault(); selectSubjectAndSubfolder('${safeFolderId}', '${safeSubId}');}"
+        data-action="select-subject-subfolder"
+        data-subject-id="${safeFolderId}"
+        data-subfolder-id="${safeSubId}"
         class="vault-card rounded-md p-3.5 flex items-center justify-between cursor-pointer group transition-colors select-none hover:border-[#850000]/60"
       >
         <div class="flex items-center space-x-3 min-w-0 flex-1 pointer-events-none">
@@ -2163,10 +2081,13 @@
           </div>
         </div>
 
-        <div class="flex items-center space-x-0.5 ml-2 flex-shrink-0 opacity-80 group-hover:opacity-100 transition-opacity" onclick="event.stopPropagation()">
+        ${currentDeviceRole === "master" ? `
+        <div class="flex items-center space-x-0.5 ml-2 flex-shrink-0 opacity-80 group-hover:opacity-100 transition-opacity">
           <button 
             type="button"
-            onclick="event.stopPropagation(); openRenameSubfolderModal('${safeSubId}')" 
+            data-action="open-rename-subfolder"
+            data-subject-id="${safeFolderId}"
+            data-subfolder-id="${safeSubId}"
             title="Переименовать папку"
             aria-label="Переименовать папку ${escapeHtml(sub.name)}"
             class="w-7 h-7 flex items-center justify-center text-[#a3a3a3] hover:text-[#f87171] hover:bg-[#850000]/15 rounded-lg transition-colors"
@@ -2175,14 +2096,16 @@
           </button>
           <button 
             type="button"
-            onclick="event.stopPropagation(); deleteSubfolder('${safeSubId}')" 
+            data-action="delete-subfolder"
+            data-subject-id="${safeFolderId}"
+            data-subfolder-id="${safeSubId}"
             title="Удалить папку"
             aria-label="Удалить папку ${escapeHtml(sub.name)}"
             class="w-7 h-7 flex items-center justify-center text-[#a3a3a3] hover:text-rose-400 hover:bg-rose-500/15 rounded-lg transition-colors"
           >
             <i data-lucide="trash-2" class="w-3.5 h-3.5" aria-hidden="true"></i>
           </button>
-        </div>
+        </div>` : ""}
       </div>
     `;
   }
@@ -2215,23 +2138,28 @@
       subFiles = sortFileList(subFiles);
 
       const safeSubId = escapeHtml(sub.id);
+      const safeFolderId = escapeHtml(folder.id);
 
       let html = `
         <!-- Subfolder Back Navigation Pill -->
         <div class="flex items-center justify-between bg-[#141414] border border-[#242424] rounded-md px-3.5 py-2.5 mb-4 ">
           <button 
             type="button"
-            onclick="selectSubfolder(null)" 
+            data-action="select-subfolder"
+            data-subfolder-id=""
             class="inline-flex items-center space-x-2 text-xs font-bold text-[#cccccc] hover:text-[#f87171] transition-colors"
           >
             <i data-lucide="arrow-left" class="w-4 h-4 text-[#ef4444]" aria-hidden="true"></i>
             <span>Назад к предмету «${escapeHtml(folder.name)}»</span>
           </button>
           
+          ${currentDeviceRole === "master" ? `
           <div class="flex items-center space-x-1.5">
             <button 
               type="button"
-              onclick="openRenameSubfolderModal('${safeSubId}')" 
+              data-action="open-rename-subfolder"
+              data-subject-id="${safeFolderId}"
+              data-subfolder-id="${safeSubId}"
               class="inline-flex items-center space-x-1 px-2.5 py-1 text-xs text-[#a3a3a3] hover:text-white bg-[#1a1a1a] hover:bg-[#222222] rounded-lg border border-[#2a2a2a] transition-colors"
               title="Переименовать эту папку"
             >
@@ -2240,14 +2168,16 @@
             </button>
             <button 
               type="button"
-              onclick="deleteSubfolder('${safeSubId}')" 
+              data-action="delete-subfolder"
+              data-subject-id="${safeFolderId}"
+              data-subfolder-id="${safeSubId}"
               class="inline-flex items-center space-x-1 px-2.5 py-1 text-xs text-rose-400 hover:text-white bg-rose-500/10 hover:bg-rose-500/30 rounded-lg border border-rose-500/20 transition-colors"
               title="Удалить эту папку"
             >
               <i data-lucide="trash-2" class="w-3.5 h-3.5" aria-hidden="true"></i>
               <span class="hidden sm:inline">Удалить папку</span>
             </button>
-          </div>
+          </div>` : ""}
         </div>
       `;
 
@@ -2263,7 +2193,8 @@
             </p>
             ${!searchQuery ? `
               <button 
-                onclick="triggerFileInput()" 
+                type="button"
+                data-action="trigger-upload"
                 class="mt-4 px-4 py-2.5 btn-tactile-primary text-white rounded-md text-xs font-bold font-semibold inline-flex items-center space-x-1.5"
               >
                 <i data-lucide="upload" class="w-3.5 h-3.5" aria-hidden="true"></i>
@@ -2339,15 +2270,18 @@
               Создайте подпапку (например, «1 практическая») или сразу загрузите материалы.
             </p>
             <div class="mt-4 flex items-center justify-center gap-2.5 flex-wrap">
+              ${currentDeviceRole === "master" ? `
               <button 
-                onclick="openCreateSubfolderModal()" 
+                type="button"
+                data-action="open-create-subfolder"
                 class="px-4 py-2.5 btn-tactile-primary text-white rounded-md text-xs font-bold font-semibold inline-flex items-center space-x-1.5"
               >
                 <i data-lucide="folder-plus" class="w-3.5 h-3.5" aria-hidden="true"></i>
                 <span>Создать папку</span>
-              </button>
+              </button>` : ""}
               <button 
-                onclick="triggerFileInput()" 
+                type="button"
+                data-action="trigger-upload"
                 class="px-4 py-2.5 btn-tactile-secondary text-[#cccccc] hover:text-white rounded-md text-xs font-bold font-semibold inline-flex items-center space-x-1.5"
               >
                 <i data-lucide="upload" class="w-3.5 h-3.5" aria-hidden="true"></i>
@@ -2371,13 +2305,15 @@
                 <h3 class="text-xs font-bold text-white font-semibold">Подпапки</h3>
                 <span class="px-2 py-0.5 rounded text-[11px] font-mono text-[#a3a3a3] bg-[#161616] border border-[#262626]">${subfolders.length}</span>
               </div>
+              ${currentDeviceRole === "master" ? `
               <button 
-                onclick="openCreateSubfolderModal()" 
+                type="button"
+                data-action="open-create-subfolder"
                 class="inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-bold text-[#f87171] hover:text-white bg-[#850000]/15 hover:bg-[#970000] rounded-lg border border-[#850000]/30 transition-colors"
               >
                 <i data-lucide="folder-plus" class="w-3.5 h-3.5" aria-hidden="true"></i>
                 <span>Создать папку</span>
-              </button>
+              </button>` : ""}
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
               ${subfolders.map(sub => renderSubfolderCard(folder, sub)).join("")}
@@ -2406,7 +2342,7 @@
         html += `
           <div class="p-5 text-center border border-dashed border-[#242424] rounded-md bg-[#121212]/50 mt-2">
             <p class="text-xs text-[#a3a3a3]">В корне предмета нет отдельных файлов , все материалы распределены по папкам выше.</p>
-            <button onclick="triggerFileInput()" class="mt-2.5 px-3.5 py-1.5 btn-tactile-secondary text-xs text-[#cccccc] hover:text-white rounded-lg inline-flex items-center space-x-1.5 font-medium">
+            <button type="button" data-action="trigger-upload" class="mt-2.5 px-3.5 py-1.5 btn-tactile-secondary text-xs text-[#cccccc] hover:text-white rounded-lg inline-flex items-center space-x-1.5 font-medium">
               <i data-lucide="upload" class="w-3.5 h-3.5" aria-hidden="true"></i>
               <span>Загрузить файл в корень</span>
             </button>
@@ -2437,7 +2373,8 @@
           </p>
           ${!searchQuery ? `
             <button 
-              onclick="triggerFileInput()" 
+              type="button"
+              data-action="trigger-upload"
               class="mt-4 px-4 py-2.5 btn-tactile-primary text-white rounded-md text-xs font-bold font-semibold inline-flex items-center space-x-1.5"
             >
               <i data-lucide="upload" class="w-3.5 h-3.5" aria-hidden="true"></i>
@@ -2511,13 +2448,14 @@
     const subfolderName = sub ? sub.name : "";
     const safeId = escapeHtml(file.id);
 
+    const isMaster = currentDeviceRole === "master";
     return `
-      <div class="file-card group" onclick="openPreview('${safeId}')">
-        <div class="file-card-actions" onclick="event.stopPropagation()">
-          <button onclick="openPreview('${safeId}')" title="Предпросмотр"><i data-lucide="eye" style="width:12px;height:12px"></i></button>
-          <button onclick="openMoveFileModal('${safeId}')" title="Переместить"><i data-lucide="folder-input" style="width:12px;height:12px"></i></button>
-          <button onclick="downloadFile('${safeId}')" title="Скачать"><i data-lucide="download" style="width:12px;height:12px"></i></button>
-          <button class="danger" onclick="deleteFile('${safeId}')" title="Удалить"><i data-lucide="trash-2" style="width:12px;height:12px"></i></button>
+      <div class="file-card group" role="button" tabindex="0" data-action="open-preview" data-file-id="${safeId}">
+        <div class="file-card-actions">
+          <button type="button" data-action="open-preview" data-file-id="${safeId}" title="Предпросмотр"><i data-lucide="eye" style="width:12px;height:12px"></i></button>
+          ${isMaster ? `<button type="button" data-action="open-move-file" data-file-id="${safeId}" title="Переместить"><i data-lucide="folder-input" style="width:12px;height:12px"></i></button>` : ""}
+          <button type="button" data-action="download-file" data-file-id="${safeId}" title="Скачать"><i data-lucide="download" style="width:12px;height:12px"></i></button>
+          ${isMaster ? `<button type="button" class="danger" data-action="delete-file" data-file-id="${safeId}" title="Удалить"><i data-lucide="trash-2" style="width:12px;height:12px"></i></button>` : ""}
         </div>
         <div class="file-card-icon ${meta.cls || 'doc'}">${meta.type}</div>
         <div class="file-card-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</div>
@@ -2541,7 +2479,7 @@
     const safeId = escapeHtml(file.id);
 
     return `
-      <div class="p-3 flex items-center justify-between hover:bg-[var(--bg-hover)] transition-colors text-xs gap-3 border-b border-[var(--border)] cursor-pointer" onclick="openPreview('${safeId}')">
+      <div class="p-3 flex items-center justify-between hover:bg-[var(--bg-hover)] transition-colors text-xs gap-3 border-b border-[var(--border)] cursor-pointer" role="button" tabindex="0" data-action="open-preview" data-file-id="${safeId}">
         <div class="flex items-center space-x-3 min-w-0 flex-1">
           <div class="file-card-icon ${meta.cls || 'doc'} !w-8 !h-8 !text-[10px] !mb-0 flex-shrink-0">${meta.type}</div>
           <div class="min-w-0 flex-1">
@@ -2555,23 +2493,25 @@
           </div>
         </div>
 
-        <div class="flex items-center space-x-3 flex-shrink-0 text-[var(--text-3)]" onclick="event.stopPropagation()">
+        <div class="flex items-center space-x-3 flex-shrink-0 text-[var(--text-3)]">
           <span class="font-mono text-[11px]">${escapeHtml(file.sizeText || '')}</span>
           <span class="text-[11px] hidden sm:inline">${escapeHtml(file.uploadedAt || '')}</span>
           
           <div class="flex items-center space-x-1">
-            <button onclick="openPreview('${safeId}')" title="Предпросмотр" class="nav-action-btn">
+            <button type="button" data-action="open-preview" data-file-id="${safeId}" title="Предпросмотр" class="nav-action-btn">
               <i data-lucide="eye" style="width:13px;height:13px"></i>
             </button>
-            <button onclick="openMoveFileModal('${safeId}')" title="Переместить" class="nav-action-btn">
+            ${currentDeviceRole === "master" ? `
+            <button type="button" data-action="open-move-file" data-file-id="${safeId}" title="Переместить" class="nav-action-btn">
               <i data-lucide="folder-input" style="width:13px;height:13px"></i>
-            </button>
-            <button onclick="downloadFile('${safeId}')" title="Скачать" class="nav-action-btn">
+            </button>` : ""}
+            <button type="button" data-action="download-file" data-file-id="${safeId}" title="Скачать" class="nav-action-btn">
               <i data-lucide="download" style="width:13px;height:13px"></i>
             </button>
-            <button onclick="deleteFile('${safeId}')" title="Удалить" class="nav-action-btn danger">
+            ${currentDeviceRole === "master" ? `
+            <button type="button" data-action="delete-file" data-file-id="${safeId}" title="Удалить" class="nav-action-btn danger">
               <i data-lucide="trash-2" style="width:13px;height:13px"></i>
-            </button>
+            </button>` : ""}
           </div>
         </div>
       </div>
@@ -2755,6 +2695,7 @@
   }
 
   async function executeUploadFilesList(fileList, targetFolderId, targetSubfolderId = null) {
+    if (!isUnlocked) return;
     if (!fileList || fileList.length === 0) return;
 
     const currentFolder = foldersDb.find(f => f.id === targetFolderId);
@@ -2815,6 +2756,24 @@
       const lastDot = file.name.lastIndexOf('.');
       const rawExt = lastDot > 0 ? file.name.slice(lastDot + 1) : '';
       const cleanExt = rawExt.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const rawMime = (file.type || "").toLowerCase();
+
+      if (BLOCKED_UPLOAD_EXTENSIONS.has(cleanExt) || /html|svg|xml|javascript|ecmascript/i.test(rawMime)) {
+        showToast(`Загрузка активного/исполняемого файла «${file.name}» запрещена политикой безопасности`, "error");
+        await customAlert({
+          title: "Запрещённый тип файла",
+          message: `Файл «${file.name}» содержит активный или исполняемый формат (.${cleanExt || 'unknown'}), загрузка которого заблокирована.\n\nЕсли это веб-проект или скрипт для сдачи лабораторной, упакуйте его в ZIP-архив.`,
+          type: "warning",
+          confirmText: "Понятно"
+        });
+        continue;
+      }
+
+      if (cleanExt && !ALLOWED_UPLOAD_EXTENSIONS.has(cleanExt)) {
+        showToast(`Формат .${cleanExt} не входит в белый список разрешённых типов`, "error");
+        continue;
+      }
+
       const ext = cleanExt || 'bin';
       const fileId = "f_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
       const storageKey = `files/${fileId}.${ext}`;
@@ -2822,11 +2781,29 @@
       try {
         await StorageService.upload(storageKey, file);
 
-        const pubUrl = StorageService.getPublicUrl(storageKey);
         const sizeBytes = file.size || 0;
         let sizeText = (sizeBytes / 1024).toFixed(1) + " КБ";
         if (sizeBytes > 1024 * 1024) {
           sizeText = (sizeBytes / (1024 * 1024)).toFixed(1) + " МБ";
+        }
+
+        const uploadedAt = new Date().toLocaleDateString("ru-RU") + " " + new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+        const { error: dbErr } = await getSupabase().from("files_index").insert({
+          id: fileId,
+          name: file.name,
+          folder_id: targetFolderId,
+          subfolder_id: targetSubfolderId || null,
+          size_bytes: sizeBytes,
+          size_text: sizeText,
+          storage_key: storageKey,
+          uploaded_at: uploadedAt
+        });
+
+        if (dbErr) {
+          if (currentDeviceRole === "master") {
+            await StorageService.remove([storageKey]).catch(() => {});
+          }
+          throw new Error(dbErr.message);
         }
 
         const fileEntry = {
@@ -2837,23 +2814,21 @@
           size: sizeBytes,
           sizeText: sizeText,
           storageKey: storageKey,
-          url: pubUrl,
-          uploadedAt: new Date().toLocaleDateString("ru-RU") + " " + new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
+          uploadedAt: uploadedAt
         };
 
         currentTotalBytes += sizeBytes;
         filesDb.unshift(fileEntry);
+        lastFilesSyncCache = JSON.stringify(filesDb);
         successCount++;
-
-        await saveFilesToCloud();
       } catch (err) {
         console.error("Upload failed for file:", file.name, err);
-        const isSizeLimit = err.message && (err.message.includes("413") || err.message.includes("Payload too large") || err.message.includes("EntityTooLarge"));
+        const isSizeLimit = err.message && (err.message.includes("413") || err.message.includes("Payload too large") || err.message.includes("EntityTooLarge") || err.message.includes("quota exceeded"));
         if (isSizeLimit) {
-          showToast(`Файл «${file.name}» превышает лимит хранилища (50 МБ)`, "error");
+          showToast(`Файл «${file.name}» превышает лимит хранилища`, "error");
           await customAlert({
             title: "Превышен лимит облака",
-            message: `Не удалось загрузить «${file.name}»: файл превышает максимальный лимит хранилища (50 МБ на файл).`,
+            message: `Не удалось загрузить «${file.name}»: файл превышает лимит (50 МБ на файл или 1 000 МБ всего).`,
             type: "error",
             confirmText: "Закрыть"
           });
@@ -2862,8 +2837,6 @@
         }
       }
     }
-
-    await saveFilesToCloud();
 
     if (banner) {
       if (progressText) {
@@ -2882,14 +2855,20 @@
   }
 
   async function downloadFile(fileId) {
+    if (!isUnlocked) return;
     const file = filesDb.find(f => f.id === fileId);
-    if (!file || !file.url) return;
+    if (!file || !file.storageKey) {
+      showToast("Файл не найден", "error");
+      return;
+    }
 
     showToast(`Скачивание: ${file.name}...`, "info");
 
-    const downloadUrl = file.url.includes("?") 
-      ? `${file.url}&download=${encodeURIComponent(file.name)}`
-      : `${file.url}?download=${encodeURIComponent(file.name)}`;
+    const downloadUrl = await StorageService.getSignedUrl(file.storageKey, file.name, 120);
+    if (!downloadUrl) {
+      showToast("Не удалось получить ссылку на скачивание", "error");
+      return;
+    }
 
     try {
       const resp = await fetch(downloadUrl);
@@ -2969,8 +2948,8 @@
       if (btnText) btnText.innerText = "Загрузка архиватора...";
       try {
         await Promise.all([
-          loadScript("https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"),
-          loadScript("https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js")
+          loadScript("vendor/jszip.min.js"),
+          loadScript("vendor/FileSaver.min.js")
         ]);
       } catch (err) {
         showToast("Не удалось загрузить модуль архивации", "error");
@@ -2996,12 +2975,16 @@
         while (currentIndex < totalCount) {
           const idx = currentIndex++;
           const f = targetFiles[idx];
-          if (!f.url) continue;
+          const safeFileUrl = f?.storageKey ? await StorageService.getSignedUrl(f.storageKey, null, 180) : null;
+          if (!safeFileUrl) {
+            completedCount++;
+            continue;
+          }
 
           try {
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), 20000);
-            const resp = await fetch(f.url, { signal: controller.signal });
+            const resp = await fetch(safeFileUrl, { signal: controller.signal });
             clearTimeout(timeoutId);
 
             if (resp.ok) {
@@ -3078,6 +3061,7 @@
   }
 
   async function deleteFile(fileId) {
+    if (!isUnlocked || currentDeviceRole !== "master") return;
     const file = filesDb.find(f => f.id === fileId);
     if (!file) return;
 
@@ -3098,8 +3082,14 @@
       }
     }
 
+    const { error } = await getSupabase().from("files_index").delete().eq("id", fileId);
+    if (error) {
+      showToast("Не удалось удалить запись файла: " + error.message, "error");
+      return;
+    }
+
     filesDb = filesDb.filter(f => f.id !== fileId);
-    await saveFilesToCloud();
+    lastFilesSyncCache = JSON.stringify(filesDb);
 
     renderSubjectsNav();
     renderFiles();
@@ -3107,6 +3097,22 @@
   }
 
   function sanitizeHtml(dirtyHtml) {
+    if (window.DOMPurify && typeof window.DOMPurify.sanitize === "function") {
+      return window.DOMPurify.sanitize(dirtyHtml || "", {
+        ALLOWED_TAGS: [
+          "p", "span", "div", "h1", "h2", "h3", "h4", "h5", "h6",
+          "b", "strong", "i", "em", "u", "s", "strike", "small", "sub", "sup",
+          "table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption", "colgroup", "col",
+          "ul", "ol", "li", "dl", "dt", "dd",
+          "blockquote", "pre", "code", "br", "hr", "img"
+        ],
+        ALLOWED_ATTR: ["class", "title", "alt", "src", "width", "height", "colspan", "rowspan"],
+        FORBID_ATTR: ["style"],
+        ALLOW_DATA_ATTR: false,
+        ALLOWED_URI_REGEXP: /^(?:https:\/\/|blob:|data:image\/(?:png|jpe?g|gif|webp);base64,)/i
+      });
+    }
+
     const parser = new DOMParser();
     const doc = parser.parseFromString(dirtyHtml || "", "text/html");
 
@@ -3118,7 +3124,12 @@
       "blockquote", "pre", "code", "br", "hr", "img"
     ]);
 
-    const allowedAttrs = new Set(["class", "style", "title", "alt", "src", "width", "height", "colspan", "rowspan"]);
+    const allowedAttrs = new Set(["class", "title", "alt", "src", "width", "height", "colspan", "rowspan"]);
+    const dropTags = new Set([
+      "script", "iframe", "object", "embed", "svg", "math", "details", "summary",
+      "style", "link", "meta", "base", "form", "input", "button", "textarea", "select",
+      "xmp", "noembed", "noframes", "title", "plaintext", "template", "noscript"
+    ]);
 
     function cleanNode(node) {
       if (node.nodeType === 3) return;
@@ -3129,7 +3140,7 @@
 
       const tagName = node.tagName.toLowerCase();
       if (!allowedTags.has(tagName)) {
-        if (["script", "iframe", "object", "embed", "svg", "math", "details", "summary", "style", "link", "meta", "base", "form", "input", "button", "textarea", "select"].includes(tagName)) {
+        if (dropTags.has(tagName)) {
           node.remove();
           return;
         } else {
@@ -3151,13 +3162,7 @@
         }
 
         if (name === "src") {
-          if (!/^https?:\/\/|^blob:|^data:image\/(png|jpe?g|gif|webp);base64,/i.test(val)) {
-            node.removeAttribute(attr.name);
-          }
-        }
-
-        if (name === "style") {
-          if (/expression|javascript:|behavior|binding|-moz-binding/i.test(val)) {
+          if (!/^https:\/\/|^blob:|^data:image\/(png|jpe?g|gif|webp);base64,/i.test(val)) {
             node.removeAttribute(attr.name);
           }
         }
@@ -3170,7 +3175,15 @@
     return doc.body.innerHTML;
   }
 
+  function revokeActivePreviewBlobs() {
+    while (activePreviewBlobUrls.length > 0) {
+      const u = activePreviewBlobUrls.pop();
+      try { URL.revokeObjectURL(u); } catch (_) {}
+    }
+  }
+
   async function openPreview(fileId) {
+    if (!isUnlocked) return;
     const file = filesDb.find(f => f.id === fileId);
     if (!file) return;
 
@@ -3182,6 +3195,8 @@
     const previewIconEl = document.getElementById("previewIcon");
 
     if (!modal || !fileNameEl || !bodyEl) return;
+
+    revokeActivePreviewBlobs();
 
     const meta = getFileMeta(file.name);
     fileNameEl.innerText = file.name;
@@ -3198,6 +3213,7 @@
     }
 
     const ext = (file.name.split('.').pop() || '').toLowerCase();
+    const safeId = escapeHtml(file.id);
     bodyEl.innerHTML = `<div class="text-xs text-[#a3a3a3] flex items-center space-x-2"><i data-lucide="loader-2" class="w-4 h-4 animate-spin text-[#f87171] mr-2 inline"></i><span>Загрузка предпросмотра...</span></div>`;
 
     modal.classList.remove("hidden");
@@ -3205,65 +3221,121 @@
     initIcons();
 
     try {
+      const safeFileUrl = file.storageKey ? await StorageService.getSignedUrl(file.storageKey, null, 180) : null;
+      if (!safeFileUrl) {
+        throw new Error("Не удалось получить временную ссылку на файл");
+      }
 
-      if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'].includes(ext)) {
-        bodyEl.innerHTML = `
-          <div class="max-h-[75vh] flex items-center justify-center p-2">
-            <img src="${file.url}" alt="${escapeHtml(file.name)}" class="max-h-[70vh] max-w-full rounded-md object-contain " />
-          </div>
-        `;
+      if (['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext)) {
+        const wrap = document.createElement("div");
+        wrap.className = "max-h-[75vh] flex items-center justify-center p-2";
+        const img = document.createElement("img");
+        img.src = safeFileUrl;
+        img.alt = file.name || "";
+        img.className = "max-h-[70vh] max-w-full rounded-md object-contain";
+        wrap.appendChild(img);
+        bodyEl.replaceChildren(wrap);
         return;
       }
 
       if (['mp4', 'webm', 'mov', 'mkv', 'avi'].includes(ext)) {
-        bodyEl.innerHTML = `
-          <div class="w-full max-w-3xl flex flex-col items-center space-y-3">
-            <div class="w-full rounded-md overflow-hidden bg-black ">
-              <video src="${file.url}" controls playsinline webkit-playsinline class="w-full max-h-[68vh]"></video>
-            </div>
-            <p class="text-center text-[11px] text-[#a3a3a3]">
-              Если видео не воспроизводится в вашем браузере, 
-              <a href="${file.url}?download=${encodeURIComponent(file.name)}" class="underline text-[#f87171] hover:text-white transition-colors">скачайте файл напрямую</a>.
-            </p>
-          </div>
-        `;
+        const wrap = document.createElement("div");
+        wrap.className = "w-full max-w-3xl flex flex-col items-center space-y-3";
+        const videoBox = document.createElement("div");
+        videoBox.className = "w-full rounded-md overflow-hidden bg-black";
+        const video = document.createElement("video");
+        video.src = safeFileUrl;
+        video.controls = true;
+        video.playsInline = true;
+        video.className = "w-full max-h-[68vh]";
+        videoBox.appendChild(video);
+
+        const hint = document.createElement("p");
+        hint.className = "text-center text-[11px] text-[#a3a3a3]";
+        hint.appendChild(document.createTextNode("Если видео не воспроизводится в вашем браузере, "));
+        const dlLink = document.createElement("button");
+        dlLink.type = "button";
+        dlLink.dataset.action = "download-file";
+        dlLink.dataset.fileId = file.id;
+        dlLink.className = "underline text-[#f87171] hover:text-white transition-colors";
+        dlLink.textContent = "скачайте файл напрямую";
+        hint.appendChild(dlLink);
+        hint.appendChild(document.createTextNode("."));
+
+        wrap.appendChild(videoBox);
+        wrap.appendChild(hint);
+        bodyEl.replaceChildren(wrap);
         return;
       }
 
       if (['mp3', 'wav', 'ogg', 'm4a', 'flac', 'aac'].includes(ext)) {
-        bodyEl.innerHTML = `
-          <div class="w-full max-w-lg p-6 bg-[#141414] border border-[#262626] rounded-lg flex flex-col items-center space-y-4 shadow-xl">
-            <div class="w-16 h-16 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-400 flex items-center justify-center shadow-lg">
-              <i data-lucide="headphones" class="w-8 h-8" aria-hidden="true"></i>
-            </div>
-            <div class="text-center">
-              <h4 class="text-sm font-bold text-white">${escapeHtml(file.name)}</h4>
-              <p class="text-xs text-[#a3a3a3] mt-1">Аудиозапись лекции / материала</p>
-            </div>
-            <audio src="${file.url}" controls class="w-full mt-2 focus:outline-none" preload="metadata"></audio>
-            <div class="pt-2 text-center">
-              <a href="${file.url}?download=${encodeURIComponent(file.name)}" class="text-xs text-[#f87171] hover:text-white underline transition-colors">
-                Скачать аудиофайл напрямую
-              </a>
-            </div>
+        const card = document.createElement("div");
+        card.className = "w-full max-w-lg p-6 bg-[#141414] border border-[#262626] rounded-lg flex flex-col items-center space-y-4 shadow-xl";
+        card.innerHTML = `
+          <div class="w-16 h-16 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-400 flex items-center justify-center shadow-lg">
+            <i data-lucide="headphones" class="w-8 h-8" aria-hidden="true"></i>
+          </div>
+          <div class="text-center">
+            <h4 class="text-sm font-bold text-white">${escapeHtml(file.name)}</h4>
+            <p class="text-xs text-[#a3a3a3] mt-1">Аудиозапись лекции / материала</p>
           </div>
         `;
+        const audio = document.createElement("audio");
+        audio.src = safeFileUrl;
+        audio.controls = true;
+        audio.preload = "metadata";
+        audio.className = "w-full mt-2 focus:outline-none";
+
+        const dlWrap = document.createElement("div");
+        dlWrap.className = "pt-2 text-center";
+        const dlLink = document.createElement("button");
+        dlLink.type = "button";
+        dlLink.dataset.action = "download-file";
+        dlLink.dataset.fileId = file.id;
+        dlLink.className = "text-xs text-[#f87171] hover:text-white underline transition-colors";
+        dlLink.textContent = "Скачать аудиофайл напрямую";
+        dlWrap.appendChild(dlLink);
+
+        card.appendChild(audio);
+        card.appendChild(dlWrap);
+        bodyEl.replaceChildren(card);
         initIcons(bodyEl);
         return;
       }
 
       if (ext === 'pdf') {
-        bodyEl.innerHTML = `
-          <div class="w-full flex flex-col items-center space-y-2">
-            <iframe src="${file.url}" title="Просмотр PDF" class="w-full h-[72vh] rounded-md border border-[#262626] bg-white"></iframe>
-            <div class="flex items-center space-x-3 text-xs text-[#a3a3a3]">
-              <a href="${file.url}" target="_blank" rel="noopener noreferrer" class="hover:text-[#f87171] underline flex items-center space-x-1">
-                <span>Открыть PDF в новой вкладке</span>
-                <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
-              </a>
-            </div>
-          </div>
-        `;
+        const resp = await fetch(safeFileUrl);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const serverType = (resp.headers.get("content-type") || "").toLowerCase();
+        if (/html|svg|xml|javascript/.test(serverType)) {
+          throw new Error("Недопустимый MIME-тип содержимого для PDF");
+        }
+        const pdfBuf = await resp.arrayBuffer();
+        const pdfBlob = new Blob([pdfBuf], { type: "application/pdf" });
+        const pdfBlobUrl = URL.createObjectURL(pdfBlob);
+        activePreviewBlobUrls.push(pdfBlobUrl);
+
+        const wrap = document.createElement("div");
+        wrap.className = "w-full flex flex-col items-center space-y-2";
+
+        const iframe = document.createElement("iframe");
+        iframe.src = pdfBlobUrl;
+        iframe.title = "Просмотр PDF";
+        iframe.className = "w-full h-[72vh] rounded-md border border-[#262626] bg-white";
+
+        const actions = document.createElement("div");
+        actions.className = "flex items-center space-x-3 text-xs text-[#a3a3a3]";
+        const openLink = document.createElement("button");
+        openLink.type = "button";
+        openLink.dataset.action = "download-file";
+        openLink.dataset.fileId = file.id;
+        openLink.className = "hover:text-[#f87171] underline flex items-center space-x-1";
+        openLink.innerHTML = `<span>Скачать PDF</span><i data-lucide="download" class="w-3.5 h-3.5"></i>`;
+        actions.appendChild(openLink);
+
+        wrap.appendChild(iframe);
+        wrap.appendChild(actions);
+        bodyEl.replaceChildren(wrap);
         initIcons(bodyEl);
         return;
       }
@@ -3271,23 +3343,24 @@
       if (ext === 'docx') {
         if (typeof mammoth === "undefined") {
           bodyEl.innerHTML = `<div class="text-xs text-[#a3a3a3] flex items-center space-x-2"><i data-lucide="loader-2" class="w-4 h-4 animate-spin text-[#f87171] mr-2 inline"></i><span>Загрузка модуля документов Word...</span></div>`;
-          await loadScript("https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js");
+          await loadScript("vendor/mammoth.browser.min.js");
         }
-        const resp = await fetch(file.url);
+        const resp = await fetch(safeFileUrl);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const arrayBuffer = await resp.arrayBuffer();
         const result = await mammoth.convertToHtml({ arrayBuffer });
         const cleanHtml = sanitizeHtml(result.value);
 
-        bodyEl.innerHTML = `
-          <div class="w-full max-w-3xl p-6 bg-[#141414] border border-[#262626] rounded-md text-xs leading-relaxed text-[#eeeeee] overflow-y-auto max-h-[72vh] docx-preview-content prose prose-invert">
-            ${cleanHtml}
-          </div>
-        `;
+        const docBox = document.createElement("div");
+        docBox.className = "w-full max-w-3xl p-6 bg-[#141414] border border-[#262626] rounded-md text-xs leading-relaxed text-[#eeeeee] overflow-y-auto max-h-[72vh] docx-preview-content prose prose-invert";
+        docBox.innerHTML = cleanHtml;
+        bodyEl.replaceChildren(docBox);
         return;
       }
 
-      if (['txt', 'py', 'js', 'html', 'css', 'json', 'sql', 'md', 'ts', 'csv'].includes(ext)) {
-        const resp = await fetch(file.url);
+      if (['txt', 'py', 'js', 'css', 'json', 'sql', 'md', 'ts', 'csv', 'yaml', 'yml', 'sh', 'c', 'cpp', 'h', 'cs', 'java'].includes(ext)) {
+        const resp = await fetch(safeFileUrl);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         let text = await resp.text();
         
         let notice = "";
@@ -3296,9 +3369,12 @@
           notice = `\n\n--- [Файл слишком большой для полного отображения в браузере. Показаны первые 50 000 символов. Скачайте файл для полного просмотра] ---`;
         }
 
-        bodyEl.innerHTML = `
-          <pre class="w-full max-w-3xl p-5 bg-[#0a0a0a] border border-[#222222] rounded-md text-xs font-mono text-emerald-300 overflow-auto max-h-[72vh] leading-relaxed whitespace-pre-wrap"><code>${escapeHtml(text + notice)}</code></pre>
-        `;
+        const pre = document.createElement("pre");
+        pre.className = "w-full max-w-3xl p-5 bg-[#0a0a0a] border border-[#222222] rounded-md text-xs font-mono text-emerald-300 overflow-auto max-h-[72vh] leading-relaxed whitespace-pre-wrap";
+        const code = document.createElement("code");
+        code.textContent = text + notice;
+        pre.appendChild(code);
+        bodyEl.replaceChildren(pre);
         return;
       }
 
@@ -3309,7 +3385,9 @@
           </div>
           <p class="text-xs text-[#cccccc]">Предпросмотр формата .${escapeHtml(ext)} в браузере не поддерживается.</p>
           <button 
-            onclick="downloadFile('${safeId}')"
+            type="button"
+            data-action="download-file"
+            data-file-id="${safeId}"
             class="px-4 py-2 btn-tactile-primary text-white rounded-md text-xs font-bold font-semibold inline-flex items-center space-x-1.5"
           >
             <i data-lucide="download" class="w-3.5 h-3.5" aria-hidden="true"></i>
@@ -3322,7 +3400,7 @@
       bodyEl.innerHTML = `
         <div class="text-center py-8 text-xs text-rose-400 space-y-2">
           <p>Не удалось отобразить файл: ${escapeHtml(err.message)}</p>
-          <button onclick="downloadFile('${safeId}')" class="px-3 py-1.5 btn-tactile-secondary text-[#cccccc] rounded-lg">Скачать файл</button>
+          <button type="button" data-action="download-file" data-file-id="${safeId}" class="px-3 py-1.5 btn-tactile-secondary text-[#cccccc] rounded-lg">Скачать файл</button>
         </div>
       `;
     }
@@ -3330,6 +3408,7 @@
 
   function closePreviewModal() {
     releaseFocus();
+    revokeActivePreviewBlobs();
     document.getElementById("previewModal")?.classList.add("hidden");
     const bodyEl = document.getElementById("previewBody");
     if (bodyEl) bodyEl.innerHTML = "";
@@ -3414,14 +3493,19 @@
       pinWeekBadge?.classList.add("hidden");
 
       if (pinScreenTitle) {
-        pinScreenTitle.innerText = "Введите мастер-пароль";
+        pinScreenTitle.innerText = "Вход владельца";
       }
       if (badge) {
         badge.innerText = "ВЛАДЕЛЕЦ / МАСТЕР";
         badge.className = "text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-[#850000]/25 text-[#f87171] border border-[#850000]/50";
       }
       if (pinScreen && !pinScreen.classList.contains("hidden")) {
-        setTimeout(() => document.getElementById("masterPasswordInput")?.focus(), 40);
+        setTimeout(() => {
+          const emailEl = document.getElementById("masterEmailInput");
+          const passEl = document.getElementById("masterPasswordInput");
+          if (emailEl && !emailEl.value.trim()) emailEl.focus();
+          else passEl?.focus();
+        }, 40);
       }
     } else {
       btnCollege?.classList.remove("border-[#282828]", "bg-[#181818]", "text-[#a3a3a3]");
@@ -3452,124 +3536,49 @@
     initIcons();
   }
 
-  async function isSessionRevokedInCloud(sessionId) {
-    if (!sessionId) return false;
-    try {
-      const db = await StorageService.fetchJson(SESSIONS_STORAGE_PATH);
-      if (!db || !Array.isArray(db.sessions)) return false;
-      const target = db.sessions.find(s => s.id === sessionId);
-      if (target && target.status === "revoked") return true;
-      return false;
-    } catch (e) {
-      return false;
-    }
+  function mapSessionRow(row) {
+    return {
+      id: String(row.id || ""),
+      role: String(row.role || "college"),
+      name: String(row.name || ""),
+      deviceInfo: String(row.device_info || ""),
+      deviceType: String(row.device_type || ""),
+      isMobile: Boolean(row.is_mobile),
+      status: String(row.status || "active"),
+      createdAt: Number(row.created_at) || Date.now(),
+      lastActive: Number(row.last_active) || Date.now()
+    };
   }
 
-  async function registerCurrentSession() {
-    try {
-      const now = Date.now();
-      if (!currentSessionId) {
-        currentSessionId = "sess_" + now.toString(36) + "_" + Math.random().toString(36).substring(2, 7);
-        localStorage.setItem("disk_session_id", currentSessionId);
-      }
-
-      const devInfo = detectDeviceInfo();
-      const sessionObj = {
-        id: currentSessionId,
-        role: currentDeviceRole,
-        name: currentDeviceRole === "master" ? "Основной ПК (Владелец)" : "ПК в аудитории (Колледж)",
-        deviceInfo: devInfo.fullStr,
-        deviceType: devInfo.typeStr,
-        isMobile: devInfo.isMobile || devInfo.isTablet,
-        createdAt: now,
-        lastActive: now,
-        status: "active"
-      };
-
-      let db = await StorageService.fetchJson(SESSIONS_STORAGE_PATH);
-      if (!db || !Array.isArray(db.sessions)) {
-        db = { updatedAt: now, sessions: [] };
-      }
-
-      const twelveHoursAgo = now - 12 * 60 * 60 * 1000;
-      const twoDaysAgo = now - 48 * 60 * 60 * 1000;
-      db.sessions = db.sessions.filter(s => {
-        if (!s || !s.id) return false;
-        if (s.id === currentSessionId) return true;
-        if (s.status === "revoked" && (s.lastActive || 0) < twelveHoursAgo) return false;
-        if ((s.lastActive || 0) < twoDaysAgo) return false;
-        return true;
-      });
-
-      const existingIdx = db.sessions.findIndex(s => s.id === currentSessionId);
-      if (existingIdx >= 0) {
-        db.sessions[existingIdx] = { 
-          ...db.sessions[existingIdx], 
-          ...sessionObj, 
-          createdAt: db.sessions[existingIdx].createdAt || now,
-          lastActive: now, 
-          status: "active" 
-        };
-      } else {
-        db.sessions.push(sessionObj);
-      }
-
-      db.updatedAt = now;
-      cachedSessionsList = db.sessions;
-      await StorageService.saveJson(SESSIONS_STORAGE_PATH, db);
-      updateSessionsUI();
-    } catch (e) {
-      console.warn("registerCurrentSession note:", e);
-    }
+  async function fetchSessionsFromDb() {
+    const { data, error } = await getSupabase()
+      .from("device_sessions")
+      .select("*")
+      .order("last_active", { ascending: false });
+    if (error) throw error;
+    return (Array.isArray(data) ? data : []).map(mapSessionRow);
   }
 
   async function checkSessionsStatus() {
     if (!isUnlocked || !currentSessionId) return;
 
     try {
-      const db = await StorageService.fetchJson(SESSIONS_STORAGE_PATH);
-      if (!db || !Array.isArray(db.sessions)) return;
-
-      cachedSessionsList = db.sessions;
-      const mySession = db.sessions.find(s => s.id === currentSessionId);
-
       if (currentDeviceRole === "college") {
-        if (!mySession || mySession.status === "revoked") {
+        const res = await callDiskApi({
+          action: "college_heartbeat",
+          sessionId: currentSessionId
+        });
+        if (!res || !res.active) {
           await handleRemoteRevocation();
-          return;
-        }
-
-        const now = Date.now();
-        if (mySession && now - (mySession.lastActive || 0) > 120000) {
-          mySession.lastActive = now;
-          await StorageService.saveJson(SESSIONS_STORAGE_PATH, db);
         }
       } else if (currentDeviceRole === "master") {
+        cachedSessionsList = await fetchSessionsFromDb();
         updateSessionsUI();
         checkAndNotifyWeeklyCodeOnMaster();
 
-        if (db.lastCodeRequest && db.lastCodeRequest.time) {
-          const lastHandledTime = parseInt(localStorage.getItem("disk_last_handled_code_req") || "0", 10);
-          const reqTime = db.lastCodeRequest.time;
-          if (reqTime > lastHandledTime && (Date.now() - reqTime < 300000)) {
-            localStorage.setItem("disk_last_handled_code_req", String(reqTime));
-            const reqCode = db.lastCodeRequest.code || getWeeklyCodeInfo().code;
-            showToast(`Запрос из колледжа. Код для входа: ${reqCode}`, "info");
-
-            if ("Notification" in window && Notification.permission === "granted") {
-              try {
-                new Notification("Студенческий Диск: Запрос кода из аудитории", {
-                  body: `Компьютер в колледже запросил код доступа: ${reqCode}`,
-                  tag: "college-code-request"
-                });
-              } catch (e) {}
-            }
-          }
-        }
-
         const modal = document.getElementById("devicesModal");
         if (modal && !modal.classList.contains("hidden")) {
-          renderDevicesList(db.sessions);
+          renderDevicesList(cachedSessionsList);
         }
       }
     } catch (e) {
@@ -3646,10 +3655,7 @@
     }
 
     try {
-      const db = await StorageService.fetchJson(SESSIONS_STORAGE_PATH);
-      if (db && Array.isArray(db.sessions)) {
-        cachedSessionsList = db.sessions;
-      }
+      cachedSessionsList = await fetchSessionsFromDb();
       renderDevicesList(cachedSessionsList);
       updateSessionsUI();
     } catch (e) {
@@ -3775,7 +3781,8 @@
             <div class="flex-shrink-0">
               <button 
                 type="button" 
-                onclick="revokeSession('${escapeHtml(s.id)}')" 
+                data-action="revoke-session"
+                data-session-id="${escapeHtml(s.id)}"
                 class="px-2.5 py-1.5 text-xs font-semibold text-rose-300 hover:text-white bg-rose-950/50 hover:bg-rose-900 border border-rose-800/50 hover:border-rose-600 rounded-lg flex items-center space-x-1.5 transition-colors "
                 title="Принудительно заблокировать этот компьютер"
               >
@@ -3814,7 +3821,8 @@
             </div>
             <button 
               type="button" 
-              onclick="deleteSessionFromHistory('${escapeHtml(s.id)}')" 
+              data-action="delete-session-history"
+              data-session-id="${escapeHtml(s.id)}"
               class="p-1.5 text-[#777777] hover:text-rose-400 hover:bg-rose-950/30 rounded-lg transition-colors flex-shrink-0"
               title="Удалить запись из истории"
               aria-label="Удалить запись из истории"
@@ -3835,23 +3843,19 @@
   }
 
   async function clearInactiveSessions() {
-    if (currentDeviceRole !== "master") return;
+    if (!isUnlocked || currentDeviceRole !== "master") return;
     try {
-      let db = await StorageService.fetchJson(SESSIONS_STORAGE_PATH) || { updatedAt: Date.now(), sessions: [] };
-      const now = Date.now();
-      const cutoff = now - 24 * 60 * 60 * 1000;
-      db.sessions = (db.sessions || []).filter(s => {
-        if (s.id === currentSessionId) return true;
-        if (s.status === "active" && (s.lastActive || 0) > cutoff) return true;
-        return false;
-      });
+      const { error } = await getSupabase()
+        .from("device_sessions")
+        .delete()
+        .neq("id", currentSessionId)
+        .eq("status", "revoked");
+      if (error) throw error;
 
-      db.updatedAt = now;
-      await StorageService.saveJson(SESSIONS_STORAGE_PATH, db);
-      cachedSessionsList = db.sessions;
+      cachedSessionsList = await fetchSessionsFromDb();
       renderDevicesList(cachedSessionsList);
       updateSessionsUI();
-      showToast("История старых сессий очищена", "success");
+      showToast("История завершённых сессий очищена", "success");
     } catch (e) {
       console.error("clearInactiveSessions error:", e);
       showToast("Ошибка при очистке истории сессий", "error");
@@ -3859,17 +3863,19 @@
   }
 
   async function deleteSessionFromHistory(sessionId) {
-    if (currentDeviceRole !== "master") return;
+    if (!isUnlocked || currentDeviceRole !== "master") return;
     if (sessionId === currentSessionId) {
       showToast("Нельзя удалить текущую сессию", "warning");
       return;
     }
     try {
-      let db = await StorageService.fetchJson(SESSIONS_STORAGE_PATH) || { updatedAt: Date.now(), sessions: [] };
-      db.sessions = (db.sessions || []).filter(s => s.id !== sessionId);
-      db.updatedAt = Date.now();
-      await StorageService.saveJson(SESSIONS_STORAGE_PATH, db);
-      cachedSessionsList = db.sessions;
+      const { error } = await getSupabase()
+        .from("device_sessions")
+        .delete()
+        .eq("id", sessionId);
+      if (error) throw error;
+
+      cachedSessionsList = await fetchSessionsFromDb();
       renderDevicesList(cachedSessionsList);
       updateSessionsUI();
       showToast("Запись сессии удалена", "info");
@@ -3879,7 +3885,7 @@
   }
 
   async function revokeSession(sessionId) {
-    if (currentDeviceRole !== "master") return;
+    if (!isUnlocked || currentDeviceRole !== "master") return;
     if (sessionId === currentSessionId) {
       showToast("Нельзя отключить текущую сессию Master-устройства", "warning");
       return;
@@ -3898,18 +3904,16 @@
     if (!confirmed) return;
 
     try {
-      const db = await StorageService.fetchJson(SESSIONS_STORAGE_PATH) || { updatedAt: Date.now(), sessions: [] };
-      const target = (db.sessions || []).find(s => s.id === sessionId);
-      if (target) {
-        target.status = "revoked";
-        target.lastActive = Date.now();
-        db.updatedAt = Date.now();
-        await StorageService.saveJson(SESSIONS_STORAGE_PATH, db);
-        cachedSessionsList = db.sessions;
-        renderDevicesList(cachedSessionsList);
-        updateSessionsUI();
-        showToast("Сессия успешно отключена. Компьютер в колледже заблокирован.", "success");
-      }
+      const { error } = await getSupabase()
+        .from("device_sessions")
+        .update({ status: "revoked", last_active: Date.now() })
+        .eq("id", sessionId);
+      if (error) throw error;
+
+      cachedSessionsList = await fetchSessionsFromDb();
+      renderDevicesList(cachedSessionsList);
+      updateSessionsUI();
+      showToast("Сессия успешно отключена. Компьютер в колледже заблокирован.", "success");
     } catch (e) {
       console.error("revokeSession error:", e);
       showToast("Ошибка при завершении сессии", "error");
@@ -3917,7 +3921,7 @@
   }
 
   async function revokeAllCollegeSessions() {
-    if (currentDeviceRole !== "master") return;
+    if (!isUnlocked || currentDeviceRole !== "master") return;
 
     const collegeActiveCount = cachedSessionsList.filter(s => s.role === "college" && s.status === "active").length;
     if (collegeActiveCount === 0) {
@@ -3935,22 +3939,17 @@
     if (!confirmed) return;
 
     try {
-      const db = await StorageService.fetchJson(SESSIONS_STORAGE_PATH) || { updatedAt: Date.now(), sessions: [] };
-      let revokedCount = 0;
-      (db.sessions || []).forEach(s => {
-        if (s.role === "college" && s.status === "active") {
-          s.status = "revoked";
-          s.lastActive = Date.now();
-          revokedCount++;
-        }
-      });
+      const { error } = await getSupabase()
+        .from("device_sessions")
+        .update({ status: "revoked", last_active: Date.now() })
+        .eq("role", "college")
+        .eq("status", "active");
+      if (error) throw error;
 
-      db.updatedAt = Date.now();
-      await StorageService.saveJson(SESSIONS_STORAGE_PATH, db);
-      cachedSessionsList = db.sessions;
+      cachedSessionsList = await fetchSessionsFromDb();
       renderDevicesList(cachedSessionsList);
       updateSessionsUI();
-      showToast(`Успешно завершено сессий колледжа: ${revokedCount}`, "success");
+      showToast(`Успешно завершено сессий колледжа: ${collegeActiveCount}`, "success");
     } catch (e) {
       console.error("revokeAllCollegeSessions error:", e);
       showToast("Ошибка при завершении сессий", "error");
@@ -4202,6 +4201,263 @@
     }
   }
 
+  function dispatchUiAction(actionEl) {
+    if (!actionEl) return;
+    const action = actionEl.dataset.action;
+    if (!action) return;
+
+    switch (action) {
+      case "set-device-role":
+        setDeviceRoleUI(actionEl.dataset.role || "college");
+        break;
+      case "set-theme":
+        setTheme(actionEl.dataset.theme || "cobalt");
+        break;
+      case "select-subject":
+        selectSubject(actionEl.dataset.subjectId || "ALL");
+        break;
+      case "select-subfolder":
+        selectSubfolder(actionEl.dataset.subfolderId || null);
+        break;
+      case "select-subject-subfolder":
+        selectSubjectAndSubfolder(actionEl.dataset.subjectId || "ALL", actionEl.dataset.subfolderId || null);
+        break;
+      case "open-create-subject":
+        openCreateSubjectModal();
+        break;
+      case "close-create-subject":
+        closeCreateSubjectModal();
+        break;
+      case "submit-create-subject":
+        submitCreateSubject();
+        break;
+      case "open-rename-subject":
+        openRenameSubjectModal(actionEl.dataset.subjectId);
+        break;
+      case "close-rename-subject":
+        closeRenameSubjectModal();
+        break;
+      case "submit-rename-subject":
+        submitRenameSubject();
+        break;
+      case "delete-subject":
+        deleteSubject(actionEl.dataset.subjectId);
+        break;
+      case "open-create-subfolder":
+        openCreateSubfolderModal(actionEl.dataset.subjectId || null);
+        break;
+      case "close-create-subfolder":
+        closeCreateSubfolderModal();
+        break;
+      case "submit-create-subfolder":
+        submitCreateSubfolder();
+        break;
+      case "open-rename-subfolder":
+        openRenameSubfolderModal(actionEl.dataset.subfolderId, actionEl.dataset.subjectId || null);
+        break;
+      case "close-rename-subfolder":
+        closeRenameSubfolderModal();
+        break;
+      case "submit-rename-subfolder":
+        submitRenameSubfolder();
+        break;
+      case "delete-subfolder":
+        deleteSubfolder(actionEl.dataset.subfolderId, actionEl.dataset.subjectId || null);
+        break;
+      case "open-preview":
+        openPreview(actionEl.dataset.fileId);
+        break;
+      case "close-preview":
+        closePreviewModal();
+        break;
+      case "open-move-file":
+        openMoveFileModal(actionEl.dataset.fileId);
+        break;
+      case "close-move-file":
+        closeMoveFileModal();
+        break;
+      case "submit-move-file":
+        submitMoveFile();
+        break;
+      case "download-file":
+        downloadFile(actionEl.dataset.fileId);
+        break;
+      case "delete-file":
+        deleteFile(actionEl.dataset.fileId);
+        break;
+      case "download-zip":
+        downloadCurrentSubjectZip();
+        break;
+      case "trigger-upload":
+        triggerFileInput();
+        break;
+      case "close-select-upload-modal":
+        closeSelectUploadSubjectModal();
+        break;
+      case "confirm-upload-subject":
+        confirmUploadWithSelectedSubject();
+        break;
+      case "clear-search":
+        clearSearch();
+        break;
+      case "clear-mobile-search":
+        clearMobileSearch();
+        break;
+      case "toggle-mobile-search":
+        toggleMobileSearch();
+        break;
+      case "switch-view":
+        switchViewMode(actionEl.dataset.mode || "grid");
+        break;
+      case "lock-disk":
+        handleLock();
+        break;
+      case "open-devices":
+        openDevicesModal();
+        break;
+      case "close-devices":
+        closeDevicesModal();
+        break;
+      case "clear-inactive-sessions":
+        clearInactiveSessions();
+        break;
+      case "revoke-all-college":
+        revokeAllCollegeSessions();
+        break;
+      case "revoke-session":
+        revokeSession(actionEl.dataset.sessionId);
+        break;
+      case "delete-session-history":
+        deleteSessionFromHistory(actionEl.dataset.sessionId);
+        break;
+      case "open-weekly-code":
+        openWeeklyCodeModal();
+        break;
+      case "close-weekly-code":
+        closeWeeklyCodeModal();
+        break;
+      case "toggle-weekly-code":
+        toggleWeeklyCodeMask();
+        break;
+      case "copy-weekly-code":
+        copyWeeklyCodeToClipboard();
+        break;
+      case "rotate-weekly-code":
+        rotateWeeklyCode();
+        break;
+      case "toggle-notifications":
+        toggleDesktopNotifications();
+        break;
+      default:
+        break;
+    }
+  }
+
+  function setupDelegatedEvents() {
+    if (document.body.dataset.delegatedBound) return;
+    document.body.dataset.delegatedBound = "1";
+
+    const backdropClosers = {
+      selectUploadSubjectModal: closeSelectUploadSubjectModal,
+      createSubjectModal: closeCreateSubjectModal,
+      renameSubjectModal: closeRenameSubjectModal,
+      createSubfolderModal: closeCreateSubfolderModal,
+      renameSubfolderModal: closeRenameSubfolderModal,
+      moveFileModal: closeMoveFileModal,
+      previewModal: closePreviewModal,
+      devicesModal: closeDevicesModal,
+      weeklyCodeModal: closeWeeklyCodeModal
+    };
+
+    document.addEventListener("click", (e) => {
+      const backdropTarget = e.target;
+      if (backdropTarget && backdropTarget.dataset && backdropTarget.dataset.backdropClose) {
+        const closeFn = backdropClosers[backdropTarget.dataset.backdropClose];
+        if (closeFn) {
+          closeFn();
+          return;
+        }
+      }
+
+      const actionEl = e.target.closest("[data-action]");
+      if (actionEl) {
+        if (actionEl.closest(".nav-actions") || actionEl.closest(".file-card-actions") || actionEl.dataset.action !== "open-preview") {
+          e.stopPropagation();
+        }
+        dispatchUiAction(actionEl);
+      }
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      const actionEl = e.target.closest("[data-action]");
+      if (!actionEl) return;
+      if (actionEl.tagName === "BUTTON" || actionEl.tagName === "A" || actionEl.tagName === "INPUT") return;
+      e.preventDefault();
+      dispatchUiAction(actionEl);
+    });
+  }
+
+  function setupInputHandlers() {
+    const searchInput = document.getElementById("fileSearchInput");
+    if (searchInput && !searchInput.dataset.bound) {
+      searchInput.dataset.bound = "1";
+      searchInput.addEventListener("input", handleSearchInput);
+    }
+
+    const mobileSearchInput = document.getElementById("mobileFileSearchInput");
+    if (mobileSearchInput && !mobileSearchInput.dataset.bound) {
+      mobileSearchInput.dataset.bound = "1";
+      mobileSearchInput.addEventListener("input", handleMobileSearchInput);
+    }
+
+    const sortSelect = document.getElementById("fileSortSelect");
+    if (sortSelect && !sortSelect.dataset.bound) {
+      sortSelect.dataset.bound = "1";
+      sortSelect.addEventListener("change", (e) => changeSortMode(e.target.value));
+    }
+
+    const filePicker = document.getElementById("filePickerInput");
+    if (filePicker && !filePicker.dataset.bound) {
+      filePicker.dataset.bound = "1";
+      filePicker.addEventListener("change", handleFileInputChange);
+    }
+
+    const enterBindings = [
+      ["newSubjectNameInput", submitCreateSubject],
+      ["renameSubjectInput", submitRenameSubject],
+      ["newSubfolderNameInput", submitCreateSubfolder],
+      ["renameSubfolderInput", submitRenameSubfolder]
+    ];
+    enterBindings.forEach(([id, handler]) => {
+      const el = document.getElementById(id);
+      if (el && !el.dataset.enterBound) {
+        el.dataset.enterBound = "1";
+        el.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            handler();
+          }
+        });
+      }
+    });
+  }
+
+  function setupCustomDialogBackdrop() {
+    const dialogModal = document.getElementById("customDialogModal");
+    if (dialogModal && !dialogModal.dataset.backdropBound) {
+      dialogModal.dataset.backdropBound = "1";
+      dialogModal.addEventListener("click", (e) => {
+        if (e.target === dialogModal) {
+          const cancel = document.getElementById("dialogCancelBtn");
+          if (cancel && !cancel.classList.contains("hidden")) cancel.click();
+          else document.getElementById("dialogConfirmBtn")?.click();
+        }
+      });
+    }
+  }
+
+  window.setTheme = setTheme;
   window.handlePinSubmit = handlePinSubmit;
   window.handleLock = handleLock;
   window.togglePinVisibility = togglePinVisibility;
