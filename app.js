@@ -96,6 +96,19 @@
     "py", "js", "ts", "css", "json", "sql", "c", "cpp", "h", "hpp", "cs", "java", "go", "rs", "sh", "yaml", "yml", "md", "txt", "csv"
   ]);
 
+  function isDangerousUploadMime(mime) {
+    if (!mime) return false;
+    const base = String(mime).split(";")[0].trim().toLowerCase();
+    if (
+      base.startsWith("application/vnd.openxmlformats-officedocument.") ||
+      base.startsWith("application/vnd.oasis.opendocument.")
+    ) {
+      return false;
+    }
+    return /^(text\/html|application\/xhtml\+xml|image\/svg\+xml|text\/xml|application\/xml)$/.test(base) ||
+      /(html|svg|javascript|ecmascript|x-msdownload|executable)/i.test(base);
+  }
+
   function getSafeSupabaseUrl(rawUrl) {
     if (!rawUrl || typeof rawUrl !== "string") return null;
     try {
@@ -203,7 +216,7 @@
       let contentType = "application/octet-stream";
       if (SAFE_TEXT_MIME_EXTS.has(ext)) {
         contentType = "text/plain; charset=utf-8";
-      } else if (rawType && !/html|svg|xml|javascript|ecmascript|x-msdownload|executable/i.test(rawType)) {
+      } else if (rawType && !isDangerousUploadMime(rawType)) {
         contentType = rawType;
       }
 
@@ -2742,7 +2755,7 @@
       const cleanExt = rawExt.toLowerCase().replace(/[^a-z0-9]/g, '');
       const rawMime = (file.type || "").toLowerCase();
 
-      if (BLOCKED_UPLOAD_EXTENSIONS.has(cleanExt) || /html|svg|xml|javascript|ecmascript/i.test(rawMime)) {
+      if (BLOCKED_UPLOAD_EXTENSIONS.has(cleanExt) || isDangerousUploadMime(rawMime)) {
         showToast(`Загрузка активного/исполняемого файла «${file.name}» запрещена политикой безопасности`, "error");
         await customAlert({
           title: "Запрещённый тип файла",
